@@ -2,7 +2,7 @@
 
 **Save-policy authority:** [ADR-0006](../decisions/0006-development-save-policy.md) removes legacy compatibility gates from v0.5 onward. Historical save fixtures/manual migrations are not required for these releases. Current-version restore, malformed-data rejection and explicit restart remain required.
 
-**Scope:** project workflow and reusable OpenCode v2 agent configuration; no gameplay changes.
+**Scope:** project workflow and reusable OpenCode v2 and Codex agent configuration; no gameplay changes.
 **Authority:** the human Product Owner approves gameplay/design/economy changes, work-package gates, acceptance and releases. Repository documents, not conversational memory, define approved implementation scope.
 
 ## Roles
@@ -52,6 +52,12 @@ Run from the repository root with OpenCode v2. Project files auto-discover, and 
 - Skills load on demand by ID, e.g. `specification-audit`, `tdd-delivery`, `game-qa`.
 
 OpenCode cannot enforce a **semantic** PO approval decision through Markdown alone. Preserve GitHub's required human review and protected release process.
+
+## Codex usage
+
+Codex discovers project-scoped custom subagents in `.codex/agents/*.toml`. This repository provides `architect`, `developer`, and `qa` profiles there. Start the primary Codex session as **Studio** using `AGENTS.md` and this playbook; Codex custom profiles are subagents, so there is no separate `studio` primary profile. Ask the primary session to use a named specialist when the task needs that role. Project skills are exposed to Codex through `.agents/skills/` links to the canonical `.opencode/skills/` files.
+
+Codex custom agents inherit the parent session's tools and permissions. Their instructions preserve role boundaries as workflow guidance, but cannot reproduce OpenCode's per-agent tool allow/deny rules. Keep the primary session's normal approval and sandbox controls active, and maintain the human Product Owner gates described above. Codex supports subagent orchestration; use it for independent read-only Architect and QA analysis when appropriate, and keep implementation ordered after approval.
 
 ## Repository-specific release caution
 

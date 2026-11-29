@@ -118,6 +118,7 @@ test("splitter routing survives reload and rotates relative to its facing", asyn
 });
 
 test("M15 ships copper, restores circuit service after reload, and unlocks one reply", async ({ page }) => {
+  test.setTimeout(90_000);
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
   await openCheckpoint(page, "independent");

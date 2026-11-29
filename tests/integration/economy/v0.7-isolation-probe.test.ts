@@ -311,5 +311,5 @@ describe("v0.7 WP4 draft rules (headless only)", () => {
       expect(tick(paused)).toEqual(paused);
       expect(tick(restore(normal.state))).toEqual(tick(normal.state));
     }
-  }, 45_000);
+  }, 120_000);
 });

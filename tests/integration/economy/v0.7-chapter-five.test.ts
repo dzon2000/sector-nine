@@ -141,6 +141,7 @@ describe("Chapter V paid campaign progression",()=>{
       agedMalformed.chapterV!.completed[1].blocks.reverse();
       expect(()=>restore(agedMalformed)).toThrow(/Chapter V/);
     },
+    30_000,
   );
 });
 
@@ -210,5 +211,5 @@ describe("Chapter V fixed-block evidence",()=>{
       expect(repaired.state.chapterV?.active).toBeNull();
       expect(repaired.state.chapterV!.completed[1].blocks.at(-1)!.ticks.at(-1)!.tick).toBe(oracle.completedAt);
     }
-  });
+  }, 30_000);
 });

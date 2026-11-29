@@ -1,3 +1,4 @@
+import {CHAPTER_V_MISSIONS,type ChapterVMissionId,type ChapterVCompletion,type ChapterVState} from "../domain/chapterFive";
 import type {GameState,Kind,MissionId} from "../domain/model";
 import {CHAPTER_III_CONTRACTS,CHAPTER_III_ROUTES,type ChapterIIIContractId,type ChapterIIIRoute} from "../domain/contracts";
 import {isChapterPlaytestOrigin,type ChapterPlaytestOrigin} from "../game/chapterPlaytest";
@@ -31,6 +32,23 @@ type ContractTransition =
   | {type:"route_confirmed";route:ChapterIIIRoute}
   | {type:"contract_accepted"|"contract_completed";contract:ChapterIIIContractId};
 type TimedContractTransition=ContractTransition & {tick:number;elapsedMs:number};
+interface ChapterVTransition {
+  type:"stage_started"|"stage_completed";
+  mission:ChapterVMissionId;
+  route:ChapterIIIRoute;
+  tick:number;
+  elapsedMs:number;
+}
+function chapterVCompletedAt(completion:ChapterVCompletion|undefined):number|undefined{
+  return completion?.blocks.at(-1)?.ticks.at(-1)?.tick;
+}
+function restoredChapterVTransition(chapter:ChapterVState|undefined,event:ChapterVTransition):boolean{
+  if(!chapter||event.route!==chapter.route)return false;
+  if(event.type==="stage_started"&&event.mission==="M16")return event.tick===chapter.startedAtTick;
+  const proof=event.type==="stage_started"?chapter.completed[0]:
+    chapter.completed.find(completion=>completion.id===event.mission);
+  return event.tick===chapterVCompletedAt(proof);
+}
 interface ContractProgress {
   route:ChapterIIIRoute|null;
   active:ChapterIIIContractId|null;
@@ -79,6 +97,8 @@ export interface PlaytestSession {
   missionTransitions:PlaytestTransition[];
   lastContractProgress?:ContractProgress|null;
   contractTransitions?:TimedContractTransition[];
+  lastChapterVCompleted?:number|null;
+  chapterVTransitions?:ChapterVTransition[];
 }
 /** Ignore malformed local recorder data; it must never block the game save. */
 export function isPlaytestSession(value:unknown):value is PlaytestSession{
@@ -139,6 +159,14 @@ export function isPlaytestSession(value:unknown):value is PlaytestSession{
         default:return true;
       }
     })))return false;
+  if(v.lastChapterVCompleted!==undefined&&v.lastChapterVCompleted!==null&&
+    (!safe("lastChapterVCompleted")||(v.lastChapterVCompleted as number)>CHAPTER_V_MISSIONS.length))return false;
+  if(v.chapterVTransitions!==undefined&&(!Array.isArray(v.chapterVTransitions)||
+    v.chapterVTransitions.length>4||v.chapterVTransitions.some(event=>
+      !event||typeof event!=="object"||(event.type!=="stage_started"&&event.type!=="stage_completed")||
+      !CHAPTER_V_MISSIONS.includes(event.mission)||!CHAPTER_III_ROUTES.includes(event.route)||
+      !Number.isSafeInteger(event.tick)||event.tick<0||
+      !Number.isSafeInteger(event.elapsedMs)||event.elapsedMs<0||event.elapsedMs>(v.wallMs as number))))return false;
   return true;
 }
 /** All durations are explicitly classified by prior known state; no subjective inference. */
@@ -180,7 +208,8 @@ export function startPlaytest(game:GameState,now:number,buildCommit:string|null=
     usedDeposits:game.entities.map(e=>extractionDeposit(e.kind,e.x,e.y))
       .filter((d):d is string=>d!==null),
     inputStarvedEntityTicks:0,outputBlockedEntityTicks:0,missionTransitions:[],
-    lastContractProgress:contractProgress(game),contractTransitions:[]};
+    lastContractProgress:contractProgress(game),contractTransitions:[],
+    lastChapterVCompleted:game.chapterV?.completed.length??null,chapterVTransitions:[]};
 }
 export function annotatePlaytest(session:PlaytestSession,activity:PlaytestActivity,now:number):PlaytestSession{
   const s=elapsed(session,now);
@@ -208,6 +237,25 @@ export function advancePlaytest(session:PlaytestSession,game:GameState,now:numbe
     else if(previous.active&&current.active===null&&current.completedCount===previous.completedCount+1&&
       game.chapterIII?.completed[previous.completedCount]===previous.active)
       event({type:"contract_completed",contract:previous.active});
+  }
+  const chapter=game.chapterV;
+  const previousChapterV=s.lastChapterVCompleted;
+  next.lastChapterVCompleted=chapter?.completed.length??null;
+  if(chapter){
+    const transitions=[...(s.chapterVTransitions??[])];
+    const track=(type:ChapterVTransition["type"],mission:ChapterVMissionId,tick:number)=>{
+      if(!transitions.some(event=>event.type===type&&event.mission===mission)){
+        transitions.push({type,mission,route:chapter.route,tick,elapsedMs:s.wallMs});
+      }
+    };
+    if(previousChapterV===null)track("stage_started","M16",chapter.startedAtTick);
+    const newlyCompleted=previousChapterV===undefined?[]:chapter.completed.slice(previousChapterV??0);
+    for(const completion of newlyCompleted){
+      const completedAt=chapterVCompletedAt(completion)!;
+      track("stage_completed",completion.id,completedAt);
+      if(completion.id==="M16")track("stage_started","M17",completedAt);
+    }
+    next.chapterVTransitions=transitions;
   }
   // Count recorded demand ticks only; no generated data for history gaps or idle demand.
   for(const sample of game.power?.history??[]){
@@ -242,7 +290,10 @@ export function resumePlaytest(saved:PlaytestSession,game:GameState,now:number,h
   // Time between browser sessions is excluded. Game is normally paused on unload/hidden tab.
   const next={...saved,lastObservedAt:now,lastTick:game.tick,lastMission:game.mission.activeId,
     lastPaused:game.paused||game.introOpen||hidden,
-    lastContractProgress:saved.active?contractProgress(game):saved.lastContractProgress};
+    lastContractProgress:saved.active?contractProgress(game):saved.lastContractProgress,
+    lastChapterVCompleted:saved.active?game.chapterV?.completed.length??null:saved.lastChapterVCompleted,
+    chapterVTransitions:saved.active?saved.chapterVTransitions?.filter(event=>restoredChapterVTransition(game.chapterV,event)):
+      saved.chapterVTransitions};
   if(next.active)next.speedEvents=observeSpeed(next,1);
   return next;
 }
@@ -263,6 +314,7 @@ export function buildPlaytestReport(s:PlaytestSession){
     commands:{...s.commands},commandEvents:s.commandEvents.map(e=>({...e})),
     usedDeposits:[...s.usedDeposits],missionTransitions:s.missionTransitions.map(e=>({...e})),
     chapterIIIRoute:s.lastContractProgress?.route??null,
+    chapterVTransitions:(s.chapterVTransitions??[]).map(event=>({...event})),
     contractTransitions:(s.contractTransitions??[]).map(event=>{
       const {type,tick,elapsedMs}=event;
       if(type==="route_confirmed")return {type,tick,elapsedMs,route:event.route};

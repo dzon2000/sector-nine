@@ -3,6 +3,8 @@ export const CHECKPOINTS={
   iii:{chapter:"III",startingMission:"M11",recipientRoute:null},
   "iv-independent":{chapter:"IV",startingMission:"M14",recipientRoute:"independent"},
   "iv-corporate":{chapter:"IV",startingMission:"M14",recipientRoute:"corporate"},
+  "v-independent":{chapter:"V",startingMission:"M16",recipientRoute:"independent"},
+  "v-corporate":{chapter:"V",startingMission:"M16",recipientRoute:"corporate"},
 } as const;
 
 export type CheckpointId=keyof typeof CHECKPOINTS;

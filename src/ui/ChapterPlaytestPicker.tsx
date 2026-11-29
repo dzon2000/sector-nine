@@ -8,6 +8,7 @@ const briefing={
   II:"A restored foundry gives you the means to investigate a new signal and the site's unregistered materials.",
   III:"The first signal leads to an old project archive. Decide who should receive the recovered information.",
   IV:"The reconstructed interlock has opened a maintenance channel. A remote station is asking for help.",
+  V:"Station maintenance has located an isolation log. Send gears and keep circuit service running to open the bypass.",
 };
 
 type Props={allowResume:boolean;onClose:()=>void;onEnter:(commitStart?:()=>Promise<void>)=>Promise<void>};
@@ -15,13 +16,14 @@ type Props={allowResume:boolean;onClose:()=>void;onEnter:(commitStart?:()=>Promi
 export function ChapterPlaytestPicker({allowResume,onClose,onEnter}:Props){
   const dialog=useRef<HTMLDialogElement>(null);
   const titleId=useId();
-  const [chapter,setChapter]=useState<"ii"|"iii"|"iv">("ii");
+  const [chapter,setChapter]=useState<"ii"|"iii"|"iv"|"v">("ii");
   const [route,setRoute]=useState<ChapterIIIRoute>("independent");
   const [slot,setSlot]=useState<Awaited<ReturnType<typeof chapterPlaytestSlot.inspect>>>();
   const [confirmReplace,setConfirmReplace]=useState(false);
   const [busy,setBusy]=useState(false);
   const [failure,setFailure]=useState<string>();
-  const id:CheckpointId=chapter==="iv"?`iv-${route}`:chapter;
+  const routeRequired=chapter==="iv"||chapter==="v";
+  const id:CheckpointId=routeRequired?`${chapter}-${route}`:chapter;
   const selected=CHECKPOINTS[id];
   useEffect(()=>{
     const modal=dialog.current!;
@@ -72,9 +74,10 @@ export function ChapterPlaytestPicker({allowResume,onClose,onEnter}:Props){
         <option value="ii">Chapter II · Unregistered Materials</option>
         <option value="iii">Chapter III · Project Prometheus</option>
         <option value="iv">Chapter IV · The Return Signal</option>
+        <option value="v">Chapter V · The Isolation Log</option>
       </select>
     </label>
-    {chapter==="iv"&&<label>Recipient route
+    {routeRequired&&<label>Recipient route
       <select value={route} disabled={busy||confirmReplace}
         onChange={event=>setRoute(event.currentTarget.value as ChapterIIIRoute)}>
         <option value="independent">Independent</option><option value="corporate">Corporate</option>

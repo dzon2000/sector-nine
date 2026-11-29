@@ -4,7 +4,9 @@ import type {GameState} from "../domain/model";
 export type ChapterIIITransmissionId="prometheus-opening"|"prometheus-archive"|
   "prometheus-independent"|"prometheus-corporate"|"prometheus-interlock"|"prometheus-conclusion";
 export type ChapterIVTransmissionId="return-signal-independent"|"return-signal-corporate"|"return-signal-reply";
-export type ChapterTransmissionId="opening"|"m8"|"m9"|"m10"|ChapterIIITransmissionId|ChapterIVTransmissionId;
+export type ChapterVTransmissionId="isolation-log-independent"|"isolation-log-corporate"|
+  "isolation-log-operator"|"isolation-log-recovered";
+export type ChapterTransmissionId="opening"|"m8"|"m9"|"m10"|ChapterIIITransmissionId|ChapterIVTransmissionId|ChapterVTransmissionId;
 
 export function isChapterIIITransmission(id:ChapterTransmissionId):id is ChapterIIITransmissionId {
   return id.startsWith("prometheus-");
@@ -70,6 +72,24 @@ export const CHAPTER_TRANSMISSIONS:Record<ChapterTransmissionId,ChapterTransmiss
   ]},
   "return-signal-reply":{label:"Station reply",pages:[
     {heading:"Station reply",text:"Sector 9, we can see your line again."}
+  ]},
+  "isolation-log-independent":{label:"Isolation Log · Maintenance transmission",pages:[
+    {heading:"STATION MAINTENANCE // ISOLATION LOG",
+      text:"Sector 9, your signal is steady. We found the old isolation log. Its mechanical bypass is seized. Send gears and keep your circuit line running while we open it."}
+  ]},
+  "isolation-log-corporate":{label:"Isolation Log · Corporate service ticket",pages:[
+    {heading:"CORPORATE OPERATIONS // ISOLATION LOG SERVICE TICKET",
+      text:"Station maintenance reports a seized mechanical bypass. Send gears and maintain circuit service while the station opens it and reads the recovered log."}
+  ]},
+  "isolation-log-operator":{label:"First Isolation Log Entry",pages:[
+    {heading:"STATION MAINTENANCE // BYPASS OPEN",
+      text:"The first intact entry records a manual isolation command. An operator triggered the interlock from inside the station. Keep the gear and circuit deliveries coming while we recover the destination."}
+  ]},
+  "isolation-log-recovered":{label:"Recovered Isolation Log",pages:[
+    {heading:"PROMETHEUS // OPERATOR ENTRY RECOVERED",
+      text:"I isolated the downstream line. The station still had power. If the line comes back, check what was left on the other side before you open it."},
+    {heading:"STATION MAINTENANCE // DESTINATION RESTORED",
+      text:"The recovered destination is the downstream line. The operator sealed it to keep the station alive. It is still sealed. We have the route and know where to look next."}
   ]}
 };
 
@@ -91,6 +111,11 @@ export function availableTransmissions(state:GameState):ChapterTransmissionId[]{
   if(state.chapterIV){
     available.push(`return-signal-${state.chapterIV.route}`);
     if(state.chapterIV.completed.includes("M15"))available.push("return-signal-reply");
+  }
+  if(state.chapterV){
+    available.push(`isolation-log-${state.chapterV.route}`);
+    if(state.chapterV.completed.some(step=>step.id==="M16"))available.push("isolation-log-operator");
+    if(state.chapterV.completed.some(step=>step.id==="M17"))available.push("isolation-log-recovered");
   }
   return available;
 }

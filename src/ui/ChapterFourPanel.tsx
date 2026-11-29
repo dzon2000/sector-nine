@@ -5,7 +5,7 @@ import {MissionHeading} from "./OperationsHud";
 
 export const CHAPTER_IV_TITLES={M14:"Answer the Call",M15:"Restore Service"};
 
-export function ChapterFourPanel({chapter}:{chapter:ChapterIVState|undefined}){
+export function ChapterFourPanel({chapter,onStartChapterV}:{chapter:ChapterIVState|undefined;onStartChapterV?:()=>void}){
   const heading=useRef<HTMLHeadingElement>(null);
   const started=!!chapter;
   const wasStarted=useRef(started);
@@ -19,9 +19,10 @@ export function ChapterFourPanel({chapter}:{chapter:ChapterIVState|undefined}){
   if(!mission)return <section className="chapter-four-contracts mission-layout" aria-label="Chapter IV objectives">
     <MissionHeading title="The Return Signal Complete"/>
     <div className="mission-summary">
-      <p>Return to free play.</p>
+      <p>{onStartChapterV?"Return to free play or start Chapter V.":"Return to free play."}</p>
       <h3>Station reply</h3>
       <blockquote>{CHAPTER_TRANSMISSIONS["return-signal-reply"].pages[0].text}</blockquote>
+      {onStartChapterV&&<button onClick={onStartChapterV}>Start Chapter V · The Isolation Log</button>}
     </div>
   </section>;
 

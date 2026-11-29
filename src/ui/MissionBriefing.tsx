@@ -1,3 +1,5 @@
+import {CHAPTER_V_BLOCK_TICKS,CHAPTER_V_GOALS} from "../domain/chapterFive";
+import {CHAPTER_V_TITLES} from "./ChapterFivePanel";
 import {CHAPTER_IV_COPPER_SALES,CHAPTER_IV_GOALS,CHAPTER_IV_WINDOW_TICKS} from "../domain/chapterFour";
 import {CHAPTER_III_CONTRACTS,CONTRACT_STREAK_WINDOWS,CONTRACT_WINDOW_TICKS} from "../domain/contracts";
 import {CHAPTER_TRANSMISSIONS} from "../game/chapterNarrative";
@@ -8,11 +10,25 @@ import {CHAPTER_IV_TITLES} from "./ChapterFourPanel";
 import {FactoryDialog} from "./FactoryDialog";
 
 function BriefingContent({game}:{game:GameState}){
+  if(game.chapterV){
+    const stage=game.chapterV.active;
+    if(!stage)return <><h2>The Isolation Log Complete</h2><p>Read the recovered log in the archive or continue operating in free play.</p></>;
+    const goal=CHAPTER_V_GOALS[stage.id];
+    const dispatch=stage.id==="M16"?`isolation-log-${game.chapterV.route}` as const:"isolation-log-operator";
+    return <>
+      <h2>{CHAPTER_V_TITLES[stage.id]}</h2>
+      <p>{CHAPTER_TRANSMISSIONS[dispatch].pages[0].text}</p>
+      <p>In each full {CHAPTER_V_BLOCK_TICKS}-tick block, produce and sell {goal.gear} gears and {goal.circuit} circuits.
+        Qualification requires {goal.blocks===1?"one full block":"two consecutive full blocks"}.</p>
+      <p>Allow at most {goal.gap} consecutive active ticks without a circuit sale.
+        A dry run carries across block boundaries. A failed block resets the qualifying streak. Only events after this objective begins count.</p>
+    </>;
+  }
   const chapterIV=game.chapterIV;
   if(chapterIV){
     const id=chapterIV.activeId;
     const request=CHAPTER_TRANSMISSIONS[`return-signal-${chapterIV.route}`];
-    if(!id)return <><h2>The Return Signal Complete</h2><p>Station service is restored. Continue operating in free play.</p></>;
+    if(!id)return <><h2>The Return Signal Complete</h2><p>Station service is restored. Start Chapter V to investigate the isolation log, or continue operating in free play.</p></>;
     const goal=CHAPTER_IV_GOALS[id];
     return <>
       <h2>{CHAPTER_IV_TITLES[id]}</h2>

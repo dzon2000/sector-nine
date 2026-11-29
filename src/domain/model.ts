@@ -1,3 +1,4 @@
+import type {ChapterVState} from "./chapterFive";
 import type {ChapterIVEvidence,ChapterIVState} from "./chapterFour";
 import type {ChapterIIIState} from "./contracts";
 
@@ -67,6 +68,7 @@ export interface DiagnosticTick {
   entities:Record<string,DiagnosticEntityTick>;
   terminalSales:Record<Item,number>;
   chapterIVProduction?:Record<"circuit"|"gear",number>;
+  chapterVProduction?:Record<"circuit"|"gear",number>;
 }
 export const DIAGNOSTIC_HISTORY_TICKS=60;
 export interface DiagnosticHistory { samples:DiagnosticTick[]; }
@@ -96,6 +98,7 @@ export interface GameState {
   chapterIII?:ChapterIIIState;
   chapterIV?:ChapterIVState;
   chapterIVEvidence?:ChapterIVEvidence;
+  chapterV?:ChapterVState;
   arbiters: Record<string, number>;
   rollingEvents: Accounting[]; lastEvent: Accounting;
   totalOreProduced: number; totalIngotProduced: number;

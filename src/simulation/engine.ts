@@ -3,6 +3,7 @@ import {CHAPTER_IV_WINDOW_TICKS} from "../domain/chapterFour";
 import {recordDiagnostics} from "../game/diagnostics";
 import {recordMissionTick} from "../game/missionMetrics";
 import {recordChapterTick} from "../game/chapterTwo";
+import {recordChapterVTick} from "../game/chapterFive";
 import {recordChapterIVTick} from "../game/chapterFour";
 import {recordContractTick} from "../game/chapterThree";
 import {contractProducts} from "../domain/contracts";
@@ -29,7 +30,8 @@ export function tick(state:GameState):GameState {
   const tickSales=emptySales();
   const chapterIIIActive=Boolean(s.chapterIII?.active);
   const chapterIVActive=Boolean(s.chapterIV?.activeId);
-  const contractProduction=chapterIIIActive||chapterIVActive?{circuit:0,gear:0,steel:0}:null;
+  const chapterVActive=Boolean(s.chapterV?.active);
+  const contractProduction=chapterIIIActive||chapterIVActive||chapterVActive?{circuit:0,gear:0,steel:0}:null;
   const priorCircuitsProduced=s.materialLedger?.circuit.produced??0;
   const completions=new Map<number,number>();
   const completed=(id:number)=>completions.set(id,(completions.get(id)??0)+1);
@@ -239,7 +241,8 @@ export function tick(state:GameState):GameState {
   recordMissionTick(s,tickSales);
   recordChapterTick(s,tickSales,(s.materialLedger?.circuit.produced??0)-priorCircuitsProduced,
     s.power?.demandCovered===true);
-  recordDiagnostics(s,observations,tickSales,chapterIVActive&&contractProduction?contractProduction:undefined);
+  recordDiagnostics(s,observations,tickSales,chapterIVActive&&contractProduction?contractProduction:undefined,
+    chapterVActive&&contractProduction?contractProduction:undefined);
   updateMission(s);
   if(chapterIVActive&&contractProduction){
     const shipmentCount=s.chapterIV!.copperShipmentTicks.length;
@@ -257,6 +260,10 @@ export function tick(state:GameState):GameState {
         sample.terminalSales.gear,sample.chapterIVProduction!.gear,sample.terminalSales.copper_ore,
       ])});
     }
+  }
+  if(chapterVActive&&contractProduction){
+    recordChapterVTick(s,{tick:s.tick,gearProduced:contractProduction.gear,gearSales:tickSales.gear,
+      circuitProduced:contractProduction.circuit,circuitSales:tickSales.circuit});
   }
   if(chapterIIIActive&&contractProduction){
     recordContractTick(s,{tick:s.tick,sold:contractProducts(tickSales),produced:contractProduction,

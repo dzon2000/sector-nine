@@ -2,6 +2,9 @@ import {Fragment,useCallback,useEffect,useRef,useState} from "react";
 import {begin,place,remove,reset,setPause,setSplitterMode,turn,face} from "../game/commands";
 import {entityDiagnostics,terminalDiagnostics,diagnosticHint} from "../game/diagnostics";
 import {acceptChapterIIIContract,beginChapterIII,chooseChapterIIIRoute} from "../game/chapterThree";
+import {CHAPTER_V_BLOCK_TICKS} from "../domain/chapterFive";
+import {beginChapterV,isChapterVAvailable} from "../game/chapterFive";
+import {ChapterFivePanel} from "./ChapterFivePanel";
 import {beginChapterIV} from "../game/chapterFour";
 import {ChapterFourPanel} from "./ChapterFourPanel";
 import {ChapterThreePanel} from "./ChapterThreePanel";
@@ -163,7 +166,12 @@ export default function App(){
         ?"M14 complete. Restore Service started."
         :"M15 complete. Station reply received.");
       const copperShipmentAdvanced=next.chapterIV?.copperShipmentTicks.length!==s.chapterIV?.copperShipmentTicks.length;
-      if(contractCompleted||chapterIVAdvanced||copperShipmentAdvanced||next.tick%10===0)queueSave(next);
+      const chapterVAdvanced=next.chapterV?.active?.id!==s.chapterV?.active?.id;
+      if(chapterVAdvanced)setMessage(next.chapterV?.active?.id==="M17"
+        ?"M16 complete. Hold the Channel started."
+        :"M17 complete. The recovered isolation log is in the archive.");
+      const chapterVBlockEnded=s.chapterV?.active?.ticks.length===CHAPTER_V_BLOCK_TICKS-1;
+      if(contractCompleted||chapterIVAdvanced||copperShipmentAdvanced||chapterVBlockEnded||next.tick%10===0)queueSave(next);
     });
     clockRef.current=clock;
     syncClock(latest.current);
@@ -538,7 +546,9 @@ export default function App(){
           onStartChapterIV={()=>runContractCommand(beginChapterIV)}
           onAccept={id=>runContractCommand(s=>acceptChapterIIIContract(s,id))}
           onChoose={route=>runContractCommand(s=>chooseChapterIIIRoute(s,route,true))}/>}
-        <ChapterFourPanel chapter={game.chapterIV}/>
+        {!game.chapterV&&<ChapterFourPanel chapter={game.chapterIV}
+          onStartChapterV={isChapterVAvailable(game)?()=>runContractCommand(beginChapterV):undefined}/>}
+        <ChapterFivePanel chapter={game.chapterV} onRead={openTransmission}/>
       </>:<BaseMissionPanel game={game} beginChapter={Boolean(canBeginChapterII)} onBegin={()=>{
           const result=beginChapterII(latest.current!);
           setMessage(result.message);if(result.ok){persist(result.state);setShowTechnology(true);}
@@ -583,7 +593,7 @@ export default function App(){
     </FactoryDialog>}
     {activeTransmission&&transmission&&!game.introOpen&&!help&&
       <TransmissionDialog key={transmission} transmission={activeTransmission}
-        chapter={isChapterIIITransmission(transmission)?"III":transmission.startsWith("return-signal-")?"IV":"II"}
+        chapter={isChapterIIITransmission(transmission)?"III":transmission.startsWith("return-signal-")?"IV":transmission.startsWith("isolation-log-")?"V":"II"}
         onClose={closeTransmission}/>}
     {foundryStoryOpen&&!game.introOpen&&!help&&!showBriefing&&!showArchive&&!showOperationsMenu&&
       !showChapterPicker&&!confirmChapterReset&&!activeTransmission&&

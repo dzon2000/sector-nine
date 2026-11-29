@@ -1,4 +1,5 @@
 import {COAL_DEPOSITS,COPPER_DEPOSITS,SILICON_DEPOSITS,DIAGNOSTIC_HISTORY_TICKS,ITEMS,SPLITTER_MODES,SAVE_SCHEMA_VERSION,MISSION_RULE_VERSION,recipeFor,type GameState,type Item} from "../domain/model";
+import {assertChapterVSave} from "./chapterFive";
 import {assertChapterIVSave} from "./chapterFour";
 import {assertChapterIIISave} from "./chapterThree";
 const DATABASE="sector-nine-v0.1";
@@ -230,8 +231,9 @@ function assertCurrentSave(value:unknown):asserts value is GameState{
   for(let i=0;i<history.samples.length;i++){
     const sample=history.samples[i];
     const chapterIVProduction=sample?.chapterIVProduction;
+    const chapterVProduction=sample?.chapterVProduction;
     if(!sample||typeof sample!=="object"||Array.isArray(sample)||
-       Object.keys(sample).length!==(chapterIVProduction===undefined?3:4)||!Number.isSafeInteger(sample.tick)||
+       Object.keys(sample).length!==3+Number(chapterIVProduction!==undefined)+Number(chapterVProduction!==undefined)||!Number.isSafeInteger(sample.tick)||
        sample.tick<1||sample.tick>n.tick||
        (i>0&&sample.tick!==history.samples[i-1].tick+1)||
        !sample.entities||typeof sample.entities!=="object"||Array.isArray(sample.entities)||
@@ -247,6 +249,14 @@ function assertCurrentSave(value:unknown):asserts value is GameState{
        !Number.isSafeInteger(chapterIVProduction.gear)||chapterIVProduction.gear<0||
        chapterIVProduction.circuit+chapterIVProduction.gear>n.width*n.height-1))
       throw Error("Invalid Chapter IV diagnostic production. Data preserved.");
+    if(chapterVProduction!==undefined&&(!n.chapterV||chapterIVProduction!==undefined||!chapterVProduction||
+       typeof chapterVProduction!=="object"||Array.isArray(chapterVProduction)||
+       Object.keys(chapterVProduction).length!==2||
+       !Number.isSafeInteger(chapterVProduction.circuit)||chapterVProduction.circuit<0||
+       !Number.isSafeInteger(chapterVProduction.gear)||chapterVProduction.gear<0||
+       chapterVProduction.circuit+chapterVProduction.gear>n.width*n.height-1||
+       Object.values(sample.terminalSales).reduce((total,value)=>total+value,0)>1))
+      throw Error("Invalid Chapter V diagnostic production. Data preserved.");
     for(const [id,entry] of Object.entries(sample.entities)){
       if(!diagnosticEntities.has(id)||!entry||typeof entry!=="object"||Array.isArray(entry)||
          Object.keys(entry).length!==4||
@@ -302,6 +312,7 @@ function assertCurrentSave(value:unknown):asserts value is GameState{
   }
   assertChapterIIISave(n);
   assertChapterIVSave(n);
+  assertChapterVSave(n);
 }
 export function validateSave(value:unknown):GameState{
   assertCurrentSave(value);

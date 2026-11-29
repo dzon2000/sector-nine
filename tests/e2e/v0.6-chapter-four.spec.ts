@@ -183,4 +183,7 @@ test("M15 ships copper, restores circuit service after reload, and unlocks one r
   await expect(transmission).toContainText("Sector 9, we can see your line again.");
   await transmission.getByRole("button",{name:"Return to Factory"}).click();
   await expect(archive).toBeFocused();
+  await page.getByRole("button",{name:"Start Chapter V · The Isolation Log"}).click();
+  await expect(page.getByText("OPERATIONS CONSOLE // M16",{exact:true})).toBeVisible();
+  await expect(page.getByText("Block · 0 of 30 simulation ticks")).toBeVisible();
 });

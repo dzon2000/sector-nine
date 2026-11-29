@@ -3,7 +3,7 @@ import type {ChapterTransmission} from "../game/chapterNarrative";
 import {FactoryDialog} from "./FactoryDialog";
 
 export function TransmissionDialog({transmission,chapter,onClose}:{
-  transmission:ChapterTransmission;chapter:"II"|"III"|"IV";onClose:()=>void;
+  transmission:ChapterTransmission;chapter:"II"|"III"|"IV"|"V";onClose:()=>void;
 }){
   const [page,setPage]=useState(0);
   const title=useRef<HTMLHeadingElement>(null);

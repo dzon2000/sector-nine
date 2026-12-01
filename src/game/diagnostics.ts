@@ -3,6 +3,7 @@ import {DIAGNOSTIC_HISTORY_TICKS,emptySales,recipeFor,type DiagnosticEntityTick,
 export function recordDiagnostics(
   state:GameState,observations:Readonly<Record<string,DiagnosticEntityTick>>,terminalSales:Readonly<Record<Item,number>>,
   chapterIVProduction?:Readonly<NonNullable<DiagnosticTick["chapterIVProduction"]>>,
+  chapterVProduction?:Readonly<NonNullable<DiagnosticTick["chapterVProduction"]>>,
 ):void {
   if(!state.diagnostics)state.diagnostics={samples:[]};
   // Sample machine states once per active simulation tick, after material transfers and cycle starts.
@@ -14,6 +15,9 @@ export function recordDiagnostics(
   const sample:DiagnosticTick={tick:state.tick,entities,terminalSales:{...terminalSales}};
   if(chapterIVProduction){
     sample.chapterIVProduction={circuit:chapterIVProduction.circuit,gear:chapterIVProduction.gear};
+  }
+  if(chapterVProduction){
+    sample.chapterVProduction={circuit:chapterVProduction.circuit,gear:chapterVProduction.gear};
   }
   state.diagnostics.samples.push(sample);
   if(state.diagnostics.samples.length>DIAGNOSTIC_HISTORY_TICKS)state.diagnostics.samples.shift();

@@ -4,13 +4,13 @@ This repository is the canonical source of truth. Read [Studio Playbook](docs/st
 
 ## Roles and execution
 
-- **Studio** (`.opencode/agents/studio.md`): read-only coordinator; delegates to Architect, Developer, and QA and preserves approval boundaries.
-- **Architect** (`.opencode/agents/architect.md`): read-only technical design, ADR proposals, risk and acceptance mapping.
-- **Developer** (`.opencode/agents/developer.md`): implementation under an approved scope; strict red/green/refactor TDD.
-- **QA** (`.opencode/agents/qa.md`): independent read-only audit, regression and acceptance evidence; can execute tests.
+- **Studio** (the primary Codex/OpenCode session): read-only coordinator; delegates to Architect, Developer, and QA and preserves approval boundaries. In Codex, this role is guided by this file and the Studio Playbook; Codex custom agents are subagents and cannot serve as the primary session profile.
+- **Architect** (`.opencode/agents/architect.md`, `.codex/agents/architect.toml`): read-only technical design, ADR proposals, risk and acceptance mapping.
+- **Developer** (`.opencode/agents/developer.md`, `.codex/agents/developer.toml`): implementation under an approved scope; strict red/green/refactor TDD.
+- **QA** (`.opencode/agents/qa.md`, `.codex/agents/qa.toml`): independent read-only audit, regression and acceptance evidence; can execute tests.
 - **Product Owner (human)**: approves specifications, economic tuning, architecture decisions affecting scope, work-package progression, human playtests and release authorization.
 
-OpenCode discovers reusable skills under `.opencode/skills/`. Load only those relevant to the task. A role is not allowed to approve its own handoff, approve human evidence, or infer approval from passing CI.
+OpenCode discovers reusable skills under `.opencode/skills/`; Codex discovers the project skill links under `.agents/skills/`. Load only those relevant to the task. Codex custom agents inherit the parent session's tools and permissions, so their role instructions guide behavior but do not enforce per-agent tool restrictions. A role is not allowed to approve its own handoff, approve human evidence, or infer approval from passing CI.
 
 ## Non-negotiable engineering rules
 
@@ -39,6 +39,7 @@ Do not modify a concurrent release branch or assume it is merged. Current releas
 - `docs/`: GDD, architecture, economics, approved specs, decisions, validations, story, releases and studio playbook
 - `src/domain/`, `src/simulation/`, `src/game/`, `src/rendering/`, `src/ui/`, `src/persistence/`: application boundaries
 - `tests/`: unit, integration, gameplay campaign and browser tests
-- `.opencode/agents/`: runnable OpenCode role profiles
+- `.opencode/agents/`: OpenCode role profiles
+- `.codex/agents/`: Codex custom subagent profiles
 - `.opencode/skills/`: task-specific reusable instructions
 - `.opencode/commands/`: optional studio entry points

@@ -1,0 +1,129 @@
+{
+  "format": "sector-nine-playtest-v1",
+  "schemaVersion": 5,
+  "missionRuleVersion": 5,
+  "buildCommit": null,
+  "sessionOrigin": {
+    "kind": "chapter-playtest",
+    "checkpointId": "v-corporate",
+    "checkpointTick": 2166,
+    "chapter": "V",
+    "startingMission": "M16",
+    "recipientRoute": "corporate"
+  },
+  "readingMs": 16016,
+  "activeTicks": 215,
+  "wallMs": 132741,
+  "pausedMs": 16397,
+  "activeWallMs": 116344,
+  "speedEvents": [
+    {
+      "speed": 1,
+      "tick": 2166,
+      "elapsedMs": 0
+    },
+    {
+      "speed": 2,
+      "tick": 2171,
+      "elapsedMs": 22082
+    }
+  ],
+  "planningMs": 24869,
+  "waitingMs": 0,
+  "waitingForMissionMs": 75459,
+  "unclassifiedMs": 0,
+  "poweredTicks": 215,
+  "unpoweredTicks": 0,
+  "commands": {
+    "place": 2,
+    "turn": 2,
+    "demolish": 1,
+    "research": 0
+  },
+  "commandEvents": [
+    {
+      "kind": "demolish",
+      "entityKind": "conveyor",
+      "x": 3,
+      "y": 3,
+      "tick": 2244,
+      "elapsedMs": 61480
+    },
+    {
+      "kind": "place",
+      "entityKind": "splitter",
+      "x": 3,
+      "y": 3,
+      "tick": 2247,
+      "elapsedMs": 63025
+    },
+    {
+      "kind": "turn",
+      "entityKind": "splitter",
+      "x": 3,
+      "y": 3,
+      "tick": 2250,
+      "elapsedMs": 64401
+    },
+    {
+      "kind": "place",
+      "entityKind": "assembler",
+      "x": 2,
+      "y": 3,
+      "tick": 2261,
+      "elapsedMs": 70215
+    },
+    {
+      "kind": "turn",
+      "entityKind": "assembler",
+      "x": 2,
+      "y": 3,
+      "tick": 2262,
+      "elapsedMs": 70651
+    }
+  ],
+  "usedDeposits": [
+    "copper:(8,2)",
+    "silicon:(8,9)",
+    "coal:(7,9)",
+    "coal:(5,9)",
+    "iron:(2,2)",
+    "iron:(2,9)",
+    "iron:(3,5)"
+  ],
+  "missionTransitions": [],
+  "chapterIIIRoute": "corporate",
+  "chapterVTransitions": [
+    {
+      "type": "stage_started",
+      "mission": "M16",
+      "route": "corporate",
+      "tick": 2166,
+      "elapsedMs": 5514
+    },
+    {
+      "type": "stage_completed",
+      "mission": "M16",
+      "route": "corporate",
+      "tick": 2196,
+      "elapsedMs": 34991
+    },
+    {
+      "type": "stage_started",
+      "mission": "M17",
+      "route": "corporate",
+      "tick": 2196,
+      "elapsedMs": 34991
+    },
+    {
+      "type": "stage_completed",
+      "mission": "M17",
+      "route": "corporate",
+      "tick": 2346,
+      "elapsedMs": 114103
+    }
+  ],
+  "contractTransitions": [],
+  "inputStarvedEntityTicks": 415,
+  "outputBlockedEntityTicks": 266
+}

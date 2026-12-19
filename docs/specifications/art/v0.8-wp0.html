@@ -15,7 +15,7 @@ section{align-items:stretch;display:grid;grid-template-columns:1fr 544px 1.18fr}
 <figure><canvas width="528" height="528" aria-label="Illustrative 12 by 12 layout"></canvas></figure>
 <article aria-live="polite"><small id="where"></small><div id="detail"></div></article>
 </section>
-<footer>Keys 1–6 switch scenes. Illustrative overlays on the Chapter V Independent layout. Values show baseline before edits. Corridor geometry awaits feasibility testing.</footer>
+<footer>Keys 1–6 switch scenes. Overlay-only mockup · production HUD unchanged. Chapter V Independent layout. Diagnostic metrics and corridor geometry are illustrative.</footer>
 </main>
 <script>
 const frames={"iron_mine":[7,9,34,30,5,7],"coal_mine":[55,9,34,29,5,7],"copper_mine":[103,8,34,32,5,6],"silicon_extractor":[151,8,34,31,5,6],"furnace":[199,9,34,30,5,7],"advanced_furnace":[7,59,34,26,5,9],"assembler":[55,57,34,30,5,7],"circuit_fabricator":[103,57,34,30,5,7],"coal_generator":[151,58,34,28,5,8],"sell_terminal":[199,59,34,26,5,9],"iron_ore":[17,113,15,14,15,15],"coal":[65,114,15,12,15,16],"copper_ore":[113,114,15,13,15,16],"silicon":[161,113,14,15,15,15],"iron_ingot":[209,116,15,9,15,18],"steel":[17,161,15,14,15,15],"gear":[65,161,15,14,15,15],"circuit":[113,162,15,13,15,16],"conveyor":[159,148,18,40,13,2],"splitter":[200,148,31,40,6,2]};
@@ -38,9 +38,10 @@ function label(t,x,y,col='#f4f3ea',size=14){
  c.fillStyle='#0c1520';c.beginPath();c.arc(x,y,size*.76,0,Math.PI*2);c.fill();c.fillStyle=col;c.textAlign='center';c.textBaseline='middle';c.font='bold '+size+'px system-ui';c.fillText(t,x,y)
 }
 function draw(i){
+ c.clearRect(0,0,528,528);
  const [,title,desc,legend,notice]=scenes[i];
  document.querySelectorAll('button').forEach((el,j)=>el.setAttribute('aria-pressed',j===i));
- get('cash').textContent=i?'8,384.25 Cr':'300.00 Cr';get('profit').textContent=i?'+617.30 Cr':'—';get('power').textContent=i?'2 / 2':'—';
+ get('cash').textContent=i?'8,384.25 Cr':'300.00 Cr';get('profit').textContent=i?'+617.30 Cr':'—';get('power').textContent=i===5?'1 / 2':i?'2 / 2':'—';
  get('where').textContent=i?'OPERATIONS CONSOLE / M18':'OPERATIONS CONSOLE / M1';
  get('detail').innerHTML='<h2>'+title+'</h2><p>'+desc+'</p><hr><aside>'+legend+'</aside><div class="notice">'+notice+'</div>';
  for(let x=0;x<12;x++)for(let y=0;y<12;y++){c.fillStyle=(x+y)%2?'#1a2938':'#203144';c.fillRect(x*44+1,y*44+1,42,42)}

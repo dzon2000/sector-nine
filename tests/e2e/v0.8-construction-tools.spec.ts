@@ -80,6 +80,7 @@ test("cancelling an area demolition keeps cash and recorder counts unchanged",as
   await expect(page.getByTestId("cash")).toHaveText("298.75 Cr");
   const confirmed=await page.evaluate(()=>JSON.parse(localStorage.getItem("sector-nine-v0.3-local-playtest")||"null"));
   expect(confirmed.commands.demolish).toBe(1);
+  expect(confirmed.lastPaused).toBe(false);
   await page.reload();
   await expect(page.getByTestId("cash")).toHaveText("298.75 Cr");
 });

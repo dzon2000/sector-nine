@@ -228,7 +228,7 @@ export default function App(){
     }
     setMessage(result.message);
     if(result.ok){const commands=pending.preview.items.map(item=>{const entity=source.entities.find(e=>e.id===item.id)!;return {kind:"demolish",entityKind:entity.kind,x:entity.x,y:entity.y} as PlaytestCommand;});
-      setAreaConfirmation(null);persist(result.state,commands);areaConfirmationRef.current=null;syncClock(result.state);setSelected(null);
+      setAreaConfirmation(null);areaConfirmationRef.current=null;persist(result.state,commands);syncClock(result.state);setSelected(null);
     }else cancelAreaDemolition();
   };
   const selectSpeed=(next:SimulationSpeed)=>{

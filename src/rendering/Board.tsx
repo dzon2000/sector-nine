@@ -2,6 +2,8 @@ import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from "
 import {Application,Container,Graphics,Sprite,Text,TextStyle,type Texture} from "pixi.js";
 import {DEPOSITS,COAL_DEPOSITS,COPPER_DEPOSITS,SILICON_DEPOSITS,STEP,type Direction,type GameState,type Kind} from "../domain/model";
 import {placementError} from "../game/commands";
+import {getActiveCorridorConfig,getCorridorStatus} from "../domain/corridor";
+import {corridorMarks} from "./corridorView";
 import {CARGO_GLYPHS,CARGO_COLORS,processorCargoSummary} from "./cargo";
 import {loadBoardTextures,type BoardTextures} from "./boardAtlas";
 import {conveyorTexture,splitterLinkTexture} from "./conveyorSprites";
@@ -264,11 +266,19 @@ export function Board({state,tool,direction,onTile,onDragRotate,selectedId}:{sta
   },[state,selectedId,renderer,preview]);
   const placement=hover&&renderer&&!state.introOpen&&tool!=="select"&&tool!=="demolish"
     ?{tile:hover,error:placementError(state,tool,hover.x,hover.y)}:null;
+  const corridorConfig=getActiveCorridorConfig(state);
+  const corridorStatus=corridorConfig?getCorridorStatus(state):null;
+  const marks=corridorConfig&&corridorStatus?corridorMarks(corridorConfig,corridorStatus):[];
   return <div className="board" aria-label="12 by 12 factory map" data-testid="factory-board"
     onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
     onPointerLeave={()=>setHover(null)} onPointerCancel={cancelPointer} onLostPointerCapture={cancelPointer}>
     <div className="board-surface" ref={surface}>
       {rendererError&&<span role="status">Factory map renderer unavailable.</span>}
+      {marks.map(mark=><span key={`${mark.label}:${mark.x},${mark.y}`} className={`corridor-mark corridor-mark-${mark.state}`}
+        role="img" data-testid={`corridor-mark-${mark.state}-${mark.x}-${mark.y}`} aria-label={`${mark.label} at (${mark.x},${mark.y})`}
+        style={{left:`${mark.x/state.width*100}%`,top:`${mark.y/state.height*100}%`,width:`${100/state.width}%`,height:`${100/state.height}%`}}>
+        <span aria-hidden="true">{mark.state==="blocked"?"×":mark.state==="unreachable"?"!":mark.state==="missing"?"?":"▧"}</span>
+      </span>)}
       {state.chapterII?.started&&CHAPTER_DEPOSIT_MARKERS.map(({name,label,extractor,point})=>{
         const occupant=state.entities.find(e=>e.x===point.x&&e.y===point.y);
         if(!occupant||occupant.kind===extractor)return null;

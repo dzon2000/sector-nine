@@ -99,6 +99,8 @@ export interface GameState {
   chapterIV?:ChapterIVState;
   chapterIVEvidence?:ChapterIVEvidence;
   chapterV?:ChapterVState;
+  /** Fixture-only identity. Geometry is resolved from the immutable registry, never trusted from a save. */
+  serviceCorridorFixtureId?:"test-access-line-v1";
   arbiters: Record<string, number>;
   rollingEvents: Accounting[]; lastEvent: Accounting;
   totalOreProduced: number; totalIngotProduced: number;

@@ -1,4 +1,5 @@
 import {createGame,DEFINITIONS,DEPOSITS,COAL_DEPOSITS,COPPER_DEPOSITS,SILICON_DEPOSITS,ITEMS,SPLITTER_MODES,STEP,rotate,type SplitterMode,type Direction,type Entity,type GameState,type Kind} from "../domain/model";
+import {getActiveCorridorConfig} from "../domain/corridor";
 export type CommandResult={ok:boolean;message:string;state:GameState};
 function copy(s:GameState):GameState{return structuredClone(s);}
 /** Shared by the command and the board preview; evaluating a tile does not change the game. */
@@ -6,6 +7,7 @@ export function placementError(s:GameState,kind:Exclude<Kind,"sell_terminal">,x:
   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=s.width||y>=s.height)
     return "Tile outside the map.";
   if(s.entities.some(e=>e.x===x&&e.y===y))return "Tile is occupied.";
+  if(getActiveCorridorConfig(s)?.cells.some(cell=>cell.x===x&&cell.y===y))return "Tile is protected by the active service corridor.";
   if(kind==="furnace"&&["M1","M2"].includes(s.mission.activeId))return "Complete M2 to unlock the furnace.";
   const technology=({coal_mine:"coal_extraction",assembler:"mechanical_components",advanced_furnace:"advanced_smelting"} as const)[kind as "coal_mine"|"assembler"|"advanced_furnace"];
   if(technology&&!s.technologies?.[technology])return "Technology not unlocked.";

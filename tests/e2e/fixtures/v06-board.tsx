@@ -3,6 +3,7 @@ import {createRoot} from "react-dom/client";
 import {Application,Container,Graphics,Sprite,Text} from "pixi.js";
 import {createGame,emptySales,type Entity,type GameState,type SplitterMode} from "../../../src/domain/model";
 import {Board} from "../../../src/rendering/Board";
+import {CorridorStatusPanel} from "../../../src/ui/CorridorStatusPanel";
 import "../../../src/ui/styles.css";
 
 const initialized:Application[]=[];
@@ -40,6 +41,7 @@ let game:GameState={
     entity(10,"conveyor",7,10,{direction:"N",belt:"steel"}),
   ],
 };
+let tool:"select"|"conveyor"="select";
 
 function describe(node:Container):unknown{
   const bounds=node instanceof Graphics||node instanceof Text?node.getLocalBounds():null;
@@ -57,9 +59,9 @@ function describe(node:Container):unknown{
 }
 const actions:string[]=[];
 function render(){
-  root.render(<StrictMode><Board state={game} tool="select" direction="E" selectedId={2}
+  root.render(<StrictMode><><Board state={game} tool={tool} direction="E" selectedId={2}
     onTile={(x,y)=>{actions.push(`tile:${x},${y}`);return null;}}
-    onDragRotate={(id,direction)=>actions.push(`rotate:${id},${direction}`)}/></StrictMode>);
+    onDragRotate={(id,direction)=>actions.push(`rotate:${id},${direction}`)}/><CorridorStatusPanel state={game}/></></StrictMode>);
 }
 function updateSplitter(changes:Partial<Entity>){
   game={...game,entities:game.entities.map(entity=>entity.id===2?{...entity,...changes}:entity)};
@@ -78,6 +80,10 @@ Object.assign(window,{boardTest:{
       entity(11,"circuit_fabricator",8,3,{output:"circuit",status:"blocked_output"}),
     ]};
     render();
+  },
+  activateCorridor:()=>{
+    game={...game,serviceCorridorFixtureId:"test-access-line-v1",entities:[...game.entities,entity(12,"conveyor",1,1,{})]};
+    tool="conveyor";render();
   },
   unmount:()=>root.unmount(),
 }});

@@ -8,7 +8,7 @@ type Node = {
 type BoardTest = {
   snapshot():Node[]; lifecycle():{initialized:number;destroyed:number};
   actions():string[]; setMode(mode:"alternating"|"forward"|"clockwise"):void;
-  setDirection(direction:"N"|"E"|"S"|"W"):void; clearCargo():void; addBlockedFabricator():void; unmount():void;
+  setDirection(direction:"N"|"E"|"S"|"W"):void; clearCargo():void; addBlockedFabricator():void; activateCorridor():void; unmount():void;
 };
 declare global {interface Window {boardTest:BoardTest;}}
 
@@ -24,6 +24,20 @@ async function scene(page:Page,label:string){
 }
 const fixture="/tests/e2e/fixtures/v06-board.html";
 const atlas="**/sector-nine-v06*.png";
+
+test("shows fixture corridor state and the same protected-tile rejection in placement preview",async({page})=>{
+  await page.goto(fixture);
+  await page.evaluate(()=>window.boardTest.activateCorridor());
+  const board=page.getByTestId("factory-board");
+  await expect(board.getByTestId("corridor-mark-clear-0-1")).toHaveAttribute("aria-label","Protected corridor tile at (0,1)");
+  await expect(board.getByTestId("corridor-mark-blocked-1-1")).toHaveAttribute("aria-label","Blocked corridor tile at (1,1)");
+  await expect(board.getByTestId("corridor-mark-unreachable-2-1")).toHaveAttribute("aria-label","Unreachable service target fixture-service-assembler at (2,1)");
+  await expect(page.getByTestId("corridor-status")).toContainText("Missing service targets: fixture-service-assembler");
+  const bounds=(await board.boundingBox())!;
+  await page.mouse.move(bounds.x+bounds.width*0.5/12,bounds.y+bounds.height*1.5/12);
+  await expect(board.getByTestId("board-placement-preview")).toHaveAttribute("data-valid","false");
+  await expect(board.getByTestId("board-placement-preview")).toHaveAttribute("aria-label",/protected/);
+});
 
 test("loads the atlas and places persistent cargo and directional overlays from board state",async({page})=>{
   await page.goto(fixture);

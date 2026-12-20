@@ -2,6 +2,7 @@ import {COAL_DEPOSITS,COPPER_DEPOSITS,SILICON_DEPOSITS,DIAGNOSTIC_HISTORY_TICKS,
 import {assertChapterVSave} from "./chapterFive";
 import {assertChapterIVSave} from "./chapterFour";
 import {assertChapterIIISave} from "./chapterThree";
+import {CORRIDOR_FIXTURES,isCorridorFixtureId,validateCorridor} from "../domain/corridor";
 const DATABASE="sector-nine-v0.1";
 const STORE="snapshots";
 function openDb():Promise<IDBDatabase>{
@@ -68,6 +69,12 @@ function assertCurrentSave(value:unknown):asserts value is GameState{
   for(const e of s.rollingEvents)if(!e||!Number.isSafeInteger(e.tick)||!Number.isSafeInteger(e.revenueCents)||!Number.isSafeInteger(e.costCents))
     throw Error("Corrupt accounting history. Data preserved.");
   const n=s;
+  if(n.serviceCorridorFixtureId!==undefined){
+    if(!isCorridorFixtureId(n.serviceCorridorFixtureId))
+      throw Error("Unsupported corridor fixture. Data preserved.");
+    const result=validateCorridor(n,CORRIDOR_FIXTURES[n.serviceCorridorFixtureId as keyof typeof CORRIDOR_FIXTURES]);
+    if(result.error)throw Error("Invalid corridor save geometry. Data preserved.");
+  }
   {
     const technologyNames=["coal_extraction","mechanical_components","advanced_smelting",
       "resource_surveying","circuit_fabrication","industrial_power"] as const;

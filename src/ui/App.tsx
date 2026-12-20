@@ -27,6 +27,7 @@ import {createGame,DEFINITIONS,DEPOSITS,COAL_DEPOSITS,COPPER_DEPOSITS,SILICON_DE
 import {tick} from "../simulation/engine";
 import {loadGame,saveGame,restartGame} from "../persistence/indexedDb";
 import {Board,type Tool} from "../rendering/Board";
+import {CorridorStatusPanel} from "./CorridorStatusPanel";
 import {splitterOutlets} from "../rendering/splitterOutlets";
 import {startPlaytest,resumePlaytest,advancePlaytest,annotatePlaytest,recordPlaytestCommand,finishPlaytest,buildPlaytestReport,activePlaytestWallMs,isPlaytestSession,chapterPlaytestRecorderKey,discardChapterPlaytestRecording,type PlaytestSession,type PlaytestCommand,type PlaytestActivity} from "./playtest";
 import {createSimulationClock,type SimulationSpeed} from "./simulationClock";
@@ -426,6 +427,7 @@ export default function App(){
     </section></>}
     </aside><main className="center"><div className="board-title"><span>SECTOR MAP · 12 × 12</span><span>Tick {game.tick} · {game.paused?"PAUSED":"RUNNING"}</span></div>
       <Board state={game} tool={tool} direction={direction} selectedId={selected} onTile={tile} onDragRotate={directRotate}/>
+      <CorridorStatusPanel state={game}/>
       <div className="board-context">
         <p>Tool · {toolName}{selectedStalled&&<strong className="fault"> · ! Output blocked</strong>}</p>
         {chapterStart.current&&<span>Playtest · {chapterStart.current.origin.chapter}

@@ -85,6 +85,15 @@ body{overflow:hidden}
   display:grid;place-items:center;border:1px dashed #ffc26f;border-radius:2px;
   background:#33281e;color:#fff5da;font:bold clamp(6px,1.7cqw,9px)/1 system-ui,sans-serif;
 }
+.corridor-mark {
+  position:absolute;z-index:2;pointer-events:none;display:grid;place-items:start;
+  border:1px dashed #e4b45d;background:repeating-linear-gradient(135deg,#e4b45d33 0 3px,#18212a22 3px 6px);
+  color:#f2eee2;font:bold clamp(8px,2.4cqw,13px)/1 system-ui,sans-serif;
+}
+.corridor-mark-blocked{border-color:#ff9177;background:#ff917744;color:#fff0eb}
+.corridor-mark-unreachable,.corridor-mark-missing{border:2px solid #ff9177;background:#18212add;color:#fff0eb;place-items:center}
+.corridor-status{border:1px solid #536474;padding:6px 10px;margin:6px 0;background:#18212a;color:#f2eee2}
+.corridor-status h3,.corridor-status p{margin:3px 0;font-size:12px;line-height:1.4}
 .placement-preview {
   position:absolute;z-index:4;pointer-events:none;
   display:flex;align-items:end;justify-content:end;padding:2px;

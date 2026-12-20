@@ -1,0 +1,81 @@
+import {describe,expect,it} from "vitest";
+import {createGame} from "../../src/domain/model";
+import {runTicks,tick} from "../../src/simulation/engine";
+import {validateSave} from "../../src/persistence/indexedDb";
+import {demolishBatch,placeConveyorRun,previewConveyorRun,previewDemolition,place,remove,setPause,traceConveyorPath} from "../../src/game/commands";
+
+describe("atomic construction batches",()=>{
+  it("traces skipped samples on dominant axis and horizontal ties first",()=>{
+    expect(traceConveyorPath([{x:1,y:1}],{x:3,y:2})).toEqual([{x:1,y:1},{x:2,y:1},{x:3,y:1},{x:3,y:2}]);
+    expect(traceConveyorPath([{x:1,y:1}],{x:2,y:3})).toEqual([{x:1,y:1},{x:1,y:2},{x:1,y:3},{x:2,y:3}]);
+    expect(traceConveyorPath([{x:1,y:1}],{x:1.5,y:2})).toHaveLength(2);
+  });
+  it("previews and places an ordered conveyor run with ordinary per-tile costs and outlet facing",()=>{
+    const initial=createGame();
+    const path=[{x:4,y:5},{x:5,y:5},{x:5,y:6}];
+    const preview=previewConveyorRun(initial,path,"N");
+    expect(preview).toEqual({placements:[{x:4,y:5,direction:"E"},{x:5,y:5,direction:"S"},{x:5,y:6,direction:"S"}],costCents:1500});
+    const result=placeConveyorRun(initial,path,"N");
+    expect(result.ok).toBe(true);
+    expect(result.state.balanceCents).toBe(initial.balanceCents-1500);
+    expect(result.state.nextId).toBe(initial.nextId+3);
+    expect(initial.entities).toHaveLength(1);
+    let sequential=initial;
+    for(const placement of preview.placements)sequential=place(sequential,"conveyor",placement.x,placement.y,placement.direction).state;
+    expect(result.state).toEqual(sequential);
+    expect(validateSave(JSON.parse(JSON.stringify(result.state)))).toEqual(result.state);
+    expect(tick(result.state)).toEqual(tick(sequential));
+  });
+  it("rejects invalid geometry and later illegal tile without spending cash or consuming ids",()=>{
+    const initial=createGame();
+    expect(previewConveyorRun(initial,[{x:4,y:5},{x:6,y:5}],"E").error).toMatch(/contiguous/);
+    const result=placeConveyorRun(initial,[{x:4,y:5},{x:10,y:5}],"E");
+    expect(result.ok).toBe(false);
+    expect(result.state).toBe(initial);
+    expect(initial.nextId).toBe(2);
+    expect(initial.balanceCents).toBe(30000);
+  });
+  it("previews rectangle IDs/refunds and reconfirms if selection contents change",()=>{
+    let state=createGame();
+    state=placeConveyorRun(state,[{x:4,y:5},{x:5,y:5}],"E").state;
+    const initialPreview=previewDemolition(state,{x:4,y:5},{x:10,y:5});
+    expect(initialPreview.ids).toEqual([2,3]);expect(initialPreview.refundCents).toBe(750);
+    expect(initialPreview.excludedTerminalIds).toEqual([1]);
+    state.entities.find(entity=>entity.id===2)!.belt="iron_ore";
+    const cargoPreview=previewDemolition(state,{x:4,y:5},{x:10,y:5});
+    expect(cargoPreview.items[0].destroyed).toEqual({iron_ore:1});
+    const cargoStale=demolishBatch(state,{x:4,y:5},{x:10,y:5},initialPreview);
+    expect(cargoStale.ok).toBe(false);expect(cargoStale.state).toBe(state);
+    const replaced=place(remove(state,2,true).state,"conveyor",4,5,"E").state;
+    const addedStale=demolishBatch(replaced,{x:4,y:5},{x:10,y:5},initialPreview);
+    expect(addedStale.ok).toBe(false);expect(addedStale.state).toBe(replaced);
+    const preview=cargoPreview;
+    const stale=remove(state,2,true).state;
+    const rejected=demolishBatch(stale,{x:4,y:5},{x:10,y:5},preview);
+    expect(rejected.ok).toBe(false);expect(rejected.state).toBe(stale);
+    const confirmed=demolishBatch(state,{x:4,y:5},{x:10,y:5},preview);
+    let sequential=state;
+    for(const id of preview.ids)sequential=remove(sequential,id,true).state;
+    expect(confirmed.state).toEqual(sequential);
+    expect(validateSave(JSON.parse(JSON.stringify(confirmed.state)))).toEqual(confirmed.state);
+    expect(tick(confirmed.state)).toEqual(tick(sequential));
+    expect(confirmed.ok).toBe(true);expect(confirmed.state.entities).toHaveLength(1);
+    expect(confirmed.state.balanceCents).toBe(state.balanceCents+750);
+  });
+  it("demolishes physically carried cargo under the existing material ledger",()=>{
+    let state=createGame();
+    state=place(state,"iron_mine",3,5,"E").state;
+    state=placeConveyorRun(state,[{x:4,y:5}],"E").state;
+    state=runTicks(setPause(state,false),8);
+    const belt=state.entities.find(entity=>entity.kind==="conveyor")!;
+    expect(belt.belt).toBe("iron_ore");
+    const before=state.materialLedger!.iron_ore.demolished;
+    const preview=previewDemolition(state,{x:4,y:5},{x:4,y:5});
+    expect(preview.items[0].destroyed).toEqual({iron_ore:1});
+    const result=demolishBatch(state,{x:4,y:5},{x:4,y:5},preview);
+    expect(result.ok).toBe(true);
+    expect(result.state.materialLedger!.iron_ore.demolished).toBe(before+1);
+    expect(validateSave(JSON.parse(JSON.stringify(result.state)))).toEqual(result.state);
+    expect(tick(result.state)).toEqual(tick(validateSave(JSON.parse(JSON.stringify(result.state)))));
+  });
+});

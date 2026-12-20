@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from "react";
 import {Application,Container,Graphics,Sprite,Text,TextStyle,type Texture} from "pixi.js";
 import {DEPOSITS,COAL_DEPOSITS,COPPER_DEPOSITS,SILICON_DEPOSITS,STEP,type Direction,type GameState,type Kind} from "../domain/model";
-import {placementError} from "../game/commands";
+import {placementError,previewConveyorRun,previewDemolition,traceConveyorPath,type GridPoint} from "../game/commands";
 import {getActiveCorridorConfig,getCorridorStatus} from "../domain/corridor";
 import {corridorMarks} from "./corridorView";
 import {CARGO_GLYPHS,CARGO_COLORS,processorCargoSummary} from "./cargo";
@@ -10,7 +10,7 @@ import {conveyorTexture,splitterLinkTexture} from "./conveyorSprites";
 import {beltConnections,TRACK_TILE} from "./conveyorTracks";
 import {splitterOutlets} from "./splitterOutlets";
 import {STRUCTURE_GLYPHS} from "./structureVisuals";
-export type Tool="select"|"demolish"|"iron_mine"|"coal_mine"|"furnace"|"assembler"|"advanced_furnace"|"conveyor"|"copper_mine"|"silicon_extractor"|"circuit_fabricator"|"coal_generator"|"splitter";
+export type Tool="select"|"demolish"|"belt_run"|"area_demolish"|"iron_mine"|"coal_mine"|"furnace"|"assembler"|"advanced_furnace"|"conveyor"|"copper_mine"|"silicon_extractor"|"circuit_fabricator"|"coal_generator"|"splitter";
 const TILE=TRACK_TILE;
 const fill:Record<Kind,number>={iron_mine:0xc58d53,coal_mine:0x676c79,furnace:0xd76446,assembler:0xc3a4e8,advanced_furnace:0xb64c4c,conveyor:0x508fa3,sell_terminal:0x68b98a,copper_mine:0xd69b57,silicon_extractor:0x8196b2,circuit_fabricator:0xbda0ed,coal_generator:0xdfc278,splitter:0x65c0b4};
 type Tile={x:number;y:number};
@@ -66,13 +66,16 @@ function blockedCargoMark(x:number,y:number,radius=5){
     .rect(x-1,y-3,2,4).rect(x-1,y+2,2,1).fill(0xffe8df);
 }
 
-export function Board({state,tool,direction,onTile,onDragRotate,selectedId}:{state:GameState;tool:Tool;direction:Direction;onTile:(x:number,y:number)=>number|null;onDragRotate:(id:number,direction:Direction)=>void;selectedId:number|null}){
-  const active=useRef<{id:number|null;pointerId:number;startX:number;startY:number;tileX:number;tileY:number;handledOnDown:boolean}|null>(null);
+export function Board({state,tool,direction,onTile,onDragRotate,selectedId,onBeltRun,onAreaDemolish}:{state:GameState;tool:Tool;direction:Direction;onTile:(x:number,y:number)=>number|null;onDragRotate:(id:number,direction:Direction)=>void;selectedId:number|null;onBeltRun?:(path:GridPoint[],facing:Direction)=>void;onAreaDemolish?:(start:GridPoint,end:GridPoint)=>void}){
+  const active=useRef<{id:number|null;pointerId:number;startX:number;startY:number;tileX:number;tileY:number;handledOnDown:boolean;mode:Tool;path:GridPoint[]}|null>(null);
   const surface=useRef<HTMLDivElement>(null);
   const [renderer,setRenderer]=useState<{app:Application;textures?:BoardTextures}|null>(null);
   const [rendererError,setRendererError]=useState(false);
   const [preview,setPreview]=useState<{id:number;direction:Direction}|null>(null);
   const [hover,setHover]=useState<Tile|null>(null);
+  const [batch,setBatch]=useState<{mode:"belt_run"|"area_demolish";start:GridPoint;end:GridPoint;path:GridPoint[]}|null>(null);
+  const keyboardStart=useRef<GridPoint|null>(null);
+  const [keyboardCursor,setKeyboardCursor]=useState<GridPoint>({x:0,y:0});
   const point=(clientX:number,clientY:number):Tile|null=>{
     if(!renderer)return null;
     const rect=surface.current?.getBoundingClientRect();
@@ -84,7 +87,8 @@ export function Board({state,tool,direction,onTile,onDragRotate,selectedId}:{sta
     };
   };
   const vector=(dx:number,dy:number):Direction=>Math.abs(dx)>=Math.abs(dy)?dx>=0?"E":"W":dy>=0?"S":"N";
-  const cancel=()=>{active.current=null;setPreview(null);setHover(null);};
+  const cancel=()=>{active.current=null;setPreview(null);setHover(null);setBatch(null);keyboardStart.current=null;};
+  useEffect(()=>{cancel();},[tool,state.introOpen]);
   useEffect(()=>{
     const escape=(event:KeyboardEvent)=>{if(event.key==="Escape")cancel();};
     window.addEventListener("keydown",escape);
@@ -93,17 +97,41 @@ export function Board({state,tool,direction,onTile,onDragRotate,selectedId}:{sta
   const cancelPointer=(event:ReactPointerEvent<HTMLDivElement>)=>{
     if(active.current?.pointerId===event.pointerId)cancel();
   };
+  const onBoardKeyDown=(event:React.KeyboardEvent<HTMLDivElement>)=>{
+    if(tool!=="belt_run"&&tool!=="area_demolish")return;
+    if(event.key==="Escape"){event.preventDefault();event.stopPropagation();cancel();keyboardStart.current=null;return;}
+    if(event.key==="Enter"&&batch){
+      event.preventDefault();event.stopPropagation();
+      if(batch.mode==="belt_run"&&onBeltRun){const check=previewConveyorRun(state,batch.path,direction);if(!check.error)onBeltRun(batch.path,direction);}
+      else if(batch.mode==="area_demolish")onAreaDemolish?.(batch.start,batch.end);
+      cancel();keyboardStart.current=null;return;
+    }
+    if((event.key==="Enter"||event.key===" ")&&!batch){
+      event.preventDefault();event.stopPropagation();keyboardStart.current=keyboardCursor;
+      setBatch({mode:tool,start:keyboardCursor,end:keyboardCursor,path:[keyboardCursor]});return;
+    }
+    const steps:Record<string,GridPoint>={ArrowUp:{x:0,y:-1},ArrowRight:{x:1,y:0},ArrowDown:{x:0,y:1},ArrowLeft:{x:-1,y:0}};
+    const step=steps[event.key];if(!step)return;
+    event.preventDefault();
+    event.stopPropagation();
+    const prior=batch?.end??keyboardCursor;
+    const next={x:Math.max(0,Math.min(state.width-1,prior.x+step.x)),y:Math.max(0,Math.min(state.height-1,prior.y+step.y))};
+    setKeyboardCursor(next);
+    if(batch){const start=keyboardStart.current??batch.start;keyboardStart.current=start;const path=tool==="belt_run"?traceConveyorPath(batch.path,next):batch.path;setBatch({mode:tool,start,end:next,path});}
+  };
   const onDown=(event:ReactPointerEvent<HTMLDivElement>)=>{
     if(event.button!==0||active.current)return;
     const p=point(event.clientX,event.clientY);if(!p)return;
     setHover(null);
     const entity=state.entities.find(e=>e.x===p.x&&e.y===p.y);
+    const batchMode=tool==="belt_run"||tool==="area_demolish";
     const handledOnDown=!entity&&tool!=="select"&&tool!=="demolish";
     event.currentTarget.setPointerCapture(event.pointerId);
-    const id=handledOnDown?onTile(p.x,p.y):
+    const id=batchMode?null:handledOnDown?onTile(p.x,p.y):
       tool!=="demolish"&&entity&&entity.kind!=="sell_terminal"?entity.id:null;
     active.current={id,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,
-      tileX:p.x,tileY:p.y,handledOnDown};
+      tileX:p.x,tileY:p.y,handledOnDown,mode:tool,path:[p]};
+    if(batchMode)setBatch({mode:tool,start:p,end:p,path:[p]});
   };
   const onMove=(event:ReactPointerEvent<HTMLDivElement>)=>{
     const gesture=active.current;
@@ -113,6 +141,11 @@ export function Board({state,tool,direction,onTile,onDragRotate,selectedId}:{sta
       return;
     }
     if(gesture.pointerId!==event.pointerId)return;
+    const p=point(event.clientX,event.clientY);
+    if((gesture.mode==="belt_run"||gesture.mode==="area_demolish")&&p){
+      const path=gesture.mode==="belt_run"?traceConveyorPath(gesture.path,p):gesture.path;
+      gesture.path=path;setBatch({mode:gesture.mode,start:{x:gesture.tileX,y:gesture.tileY},end:p,path});return;
+    }
     const dx=event.clientX-gesture.startX,dy=event.clientY-gesture.startY;
     if(gesture.id!==null&&point(event.clientX,event.clientY)&&Math.hypot(dx,dy)>=12){
       setPreview({id:gesture.id,direction:vector(dx,dy)});
@@ -121,6 +154,15 @@ export function Board({state,tool,direction,onTile,onDragRotate,selectedId}:{sta
   const onUp=(event:ReactPointerEvent<HTMLDivElement>)=>{
     const gesture=active.current;if(!gesture||gesture.pointerId!==event.pointerId)return;
     const release=point(event.clientX,event.clientY);
+    if((gesture.mode==="belt_run"||gesture.mode==="area_demolish")&&release){
+      const path=gesture.mode==="belt_run"?traceConveyorPath(gesture.path,release):gesture.path;
+      const start={x:gesture.tileX,y:gesture.tileY};cancel();
+      if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);
+      if(gesture.mode==="belt_run"&&onBeltRun&&!state.introOpen){
+        const check=previewConveyorRun(state,path,direction);if(!check.error)onBeltRun(path,direction);
+      }else if(gesture.mode==="area_demolish"&&!state.introOpen)onAreaDemolish?.(start,release);
+      return;
+    }
     const dx=event.clientX-gesture.startX,dy=event.clientY-gesture.startY;
     const dragged=Math.hypot(dx,dy)>=12;
     cancel();
@@ -264,12 +306,17 @@ export function Board({state,tool,direction,onTile,onDragRotate,selectedId}:{sta
     }
     instance.render();
   },[state,selectedId,renderer,preview]);
-  const placement=hover&&renderer&&!state.introOpen&&tool!=="select"&&tool!=="demolish"
+  const placement=hover&&renderer&&!state.introOpen&&tool!=="select"&&tool!=="demolish"&&tool!=="belt_run"&&tool!=="area_demolish"
     ?{tile:hover,error:placementError(state,tool,hover.x,hover.y)}:null;
   const corridorConfig=getActiveCorridorConfig(state);
   const corridorStatus=corridorConfig?getCorridorStatus(state):null;
   const marks=corridorConfig&&corridorStatus?corridorMarks(corridorConfig,corridorStatus):[];
-  return <div className="board" aria-label="12 by 12 factory map" data-testid="factory-board"
+  const runPreview=batch?.mode==="belt_run"?previewConveyorRun(state,batch.path,direction):null;
+  const areaPreview=batch?.mode==="area_demolish"?previewDemolition(state,batch.start,batch.end):null;
+  const batchLabel=runPreview?`Belt run preview: ${runPreview.placements.length} tiles, ${runPreview.costCents} cents${runPreview.error?`, invalid: ${runPreview.error}`:""}`:
+    areaPreview?`Demolition preview: ${areaPreview.ids.length} structures, refund ${areaPreview.refundCents} cents, ${areaPreview.items.reduce((sum,item)=>sum+Object.values(item.destroyed).reduce((count,quantity)=>count+quantity,0),0)} items destroyed`:null;
+  const accessibleBatchLabel=batchLabel?.replace(/(\d+) cents/g,(_,cents:string)=>`${(Number(cents)/100).toFixed(2)} Cr`);
+  return <div className="board" aria-label="12 by 12 factory map" aria-description="In Belt Run or Area Demolish, arrows move the focused cursor; Space starts, arrows extend, Enter commits, and Escape cancels." data-testid="factory-board" tabIndex={0} onKeyDown={onBoardKeyDown}
     onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
     onPointerLeave={()=>setHover(null)} onPointerCancel={cancelPointer} onLostPointerCapture={cancelPointer}>
     <div className="board-surface" ref={surface}>
@@ -279,6 +326,20 @@ export function Board({state,tool,direction,onTile,onDragRotate,selectedId}:{sta
         style={{left:`${mark.x/state.width*100}%`,top:`${mark.y/state.height*100}%`,width:`${100/state.width}%`,height:`${100/state.height}%`}}>
         <span aria-hidden="true">{mark.state==="blocked"?"×":mark.state==="unreachable"?"!":mark.state==="missing"?"?":"▧"}</span>
       </span>)}
+      {runPreview&&<>
+        {runPreview.placements.map((cell,index)=><span key={`${cell.x},${cell.y}`} className={`board-batch-cell ${runPreview.error?"board-batch-invalid":""}`}
+          role="img" data-testid={`belt-run-cell-${cell.x}-${cell.y}`} aria-label={`Conveyor at (${cell.x},${cell.y}) facing ${cell.direction}${runPreview.error?`, invalid: ${runPreview.error}`:""}`}
+          style={{left:`${cell.x/state.width*100}%`,top:`${cell.y/state.height*100}%`,width:`${100/state.width}%`,height:`${100/state.height}%`}}><span aria-hidden="true">{{N:"↑",E:"→",S:"↓",W:"←"}[cell.direction]}</span></span>)}
+        <span className="board-preview-summary" role="status" data-testid="belt-run-summary" aria-label={accessibleBatchLabel??""}>{accessibleBatchLabel}</span>
+      </>}
+      {(tool==="belt_run"||tool==="area_demolish")&&!batch&&<span className="board-keyboard-cursor" aria-hidden="true" data-testid="board-keyboard-cursor"
+        style={{left:`${keyboardCursor.x/state.width*100}%`,top:`${keyboardCursor.y/state.height*100}%`,width:`${100/state.width}%`,height:`${100/state.height}%`}}>⌖</span>}
+      {areaPreview&&batch?.mode==="area_demolish"&&<>
+        <span className="board-area-preview" data-testid="area-demolish-preview" role="img" aria-label={batchLabel??""}
+          style={{left:`${Math.min(batch.start.x,batch.end.x)/state.width*100}%`,top:`${Math.min(batch.start.y,batch.end.y)/state.height*100}%`,width:`${(Math.abs(batch.start.x-batch.end.x)+1)/state.width*100}%`,height:`${(Math.abs(batch.start.y-batch.end.y)+1)/state.height*100}%`}} />
+        {areaPreview.excludedTerminalIds.map(id=>{const entity=state.entities.find(item=>item.id===id);return entity&&<span key={id} role="img" className="board-batch-excluded" aria-label={`Fixed sales terminal at (${entity.x},${entity.y}) excluded from demolition`} style={{left:`${entity.x/state.width*100}%`,top:`${entity.y/state.height*100}%`,width:`${100/state.width}%`,height:`${100/state.height}%`}}>Fixed</span>;})}
+        <span className="board-preview-summary" role="status" data-testid="area-demolish-summary" aria-label={accessibleBatchLabel}>{accessibleBatchLabel}{areaPreview.excludedTerminalIds.length?"; fixed terminal excluded":""}</span>
+      </>}
       {state.chapterII?.started&&CHAPTER_DEPOSIT_MARKERS.map(({name,label,extractor,point})=>{
         const occupant=state.entities.find(e=>e.x===point.x&&e.y===point.y);
         if(!occupant||occupant.kind===extractor)return null;

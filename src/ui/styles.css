@@ -80,6 +80,13 @@ body{overflow:hidden}
 .board {position:relative}
 .board-surface {position:absolute;inset:0;overflow:hidden;container-type:inline-size}
 .board-surface > canvas {position:absolute;inset:0;display:block;width:100% !important;height:100% !important}
+.board-batch-cell,.board-area-preview {position:absolute;z-index:5;pointer-events:none;box-sizing:border-box}
+.board-batch-cell {display:grid;place-items:center;border:2px solid #e4b45d;background:#e4b45d55;color:#fff4d2;font-weight:800;text-shadow:0 1px 3px #000}
+.board-batch-cell.board-batch-invalid {border-color:#ff9177;background:#ff917755}
+.board-area-preview {border:2px dashed #ff9177;background:#ff91772b}
+.board-preview-summary {position:absolute;z-index:6;left:4px;top:4px;max-width:calc(100% - 8px);padding:4px 7px;background:#18212aeb;color:#f2eee2;font:600 11px/1.3 system-ui;pointer-events:none}
+.board-keyboard-cursor {position:absolute;z-index:7;border:2px solid #f2eee2;box-shadow:0 0 0 2px #18212a;pointer-events:none}
+.board-batch-excluded {position:absolute;z-index:6;display:grid;place-items:center;border:1px solid #f2eee2;background:#18212aaa;color:#f2eee2;font:700 10px/1 system-ui;pointer-events:none}
 .deposit-overlay {
   position:absolute;z-index:3;pointer-events:none;
   display:grid;place-items:center;border:1px dashed #ffc26f;border-radius:2px;

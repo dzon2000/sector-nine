@@ -1,0 +1,85 @@
+import {expect,test} from "@playwright/test";
+
+test("explicit batch tools are available as accessible construction controls",async({page})=>{
+  await page.goto("/");
+  await expect(page.getByRole("button",{name:/Belt Run/})).toBeVisible();
+  await expect(page.getByRole("button",{name:/Area Demolish/})).toBeVisible();
+});
+
+test("a two-cell Belt Run charges atomically, records ordered placements once, and survives reload",async({page})=>{
+  await page.goto("/");
+  await page.getByRole("button",{name:"Skip Introduction"}).click();
+  await page.getByRole("button",{name:/Local playtest/}).click();
+  await page.getByTestId("start-playtest").click();
+  await page.getByRole("button",{name:"Belt Run"}).click();
+  const board=page.getByTestId("factory-board");
+  const bounds=await board.boundingBox();
+  if(!bounds)throw new Error("Factory board has no layout bounds");
+  await page.mouse.move(bounds.x+bounds.width/24,bounds.y+bounds.height/24);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x+bounds.width*1.5/12,bounds.y+bounds.height/24);
+  await page.mouse.up();
+  await expect(page.getByTestId("cash")).toHaveText("290.00 Cr");
+  await expect(page.getByTestId("save-status")).toHaveText("Saved");
+  const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem("sector-nine-v0.3-local-playtest")||"null"));
+  expect(stored.commands.place).toBe(2);
+  expect(stored.commandEvents.slice(-2).map((event:{entityKind:string;x:number;y:number})=>[event.entityKind,event.x,event.y]))
+    .toEqual([["conveyor",0,0],["conveyor",1,0]]);
+  expect(stored.commandEvents.at(-1).tick).toBe(stored.commandEvents.at(-2).tick);
+  await page.reload();
+  await expect(page.getByTestId("cash")).toHaveText("290.00 Cr");
+  await expect(page.getByTestId("playtest-status")).toContainText("Recording");
+});
+
+test("cancelling an area demolition keeps cash and recorder counts unchanged",async({page})=>{
+  await page.goto("/");
+  await page.getByRole("button",{name:"Skip Introduction"}).click();
+  await page.getByRole("button",{name:/Conveyor/}).click();
+  const board=page.getByTestId("factory-board");
+  const initialBounds=await board.boundingBox();
+  if(!initialBounds)throw new Error("Factory board has no layout bounds");
+  await board.click({position:{x:initialBounds.width/24,y:initialBounds.height/24}});
+  await expect(page.getByTestId("cash")).toHaveText("295.00 Cr");
+  await page.getByRole("button",{name:/Local playtest/}).click();
+  await page.getByTestId("start-playtest").click();
+  if((await page.locator(".board-title").innerText()).includes("PAUSED"))await page.getByRole("button",{name:/Run/}).click();
+  await expect(page.locator(".board-title")).toContainText("RUNNING");
+  await page.getByRole("button",{name:"Area Demolish"}).click();
+  const bounds=await board.boundingBox();
+  if(!bounds)throw new Error("Factory board has no layout bounds");
+  const start={x:bounds.width/24,y:bounds.height/24},end={x:bounds.width*10.5/12,y:bounds.height*5.5/12};
+  await page.mouse.move(bounds.x+start.x,bounds.y+start.y);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x+end.x,bounds.y+end.y);
+  await page.mouse.up();
+  const confirmation=page.getByRole("dialog",{name:"Confirm area demolition"});
+  await expect(confirmation).toBeVisible();
+  const title=page.locator(".board-title");
+  const recorderBefore=await page.evaluate(()=>JSON.parse(localStorage.getItem("sector-nine-v0.3-local-playtest")||"null"));
+  const stoppedTick=await title.innerText();
+  await page.waitForTimeout(1200);
+  await expect(title).toContainText(stoppedTick.match(/Tick \d+ · PAUSED/)?.[0]??"Tick");
+  await expect(page.getByRole("dialog",{name:"Confirm area demolition"})).toContainText("Fixed sales terminal excluded: 1");
+  await confirmation.getByRole("button",{name:"Cancel"}).click();
+  await expect(page.getByRole("dialog",{name:"Confirm area demolition"})).toHaveCount(0);
+  await expect(title).toContainText("RUNNING");
+  const recorderAfter=await page.evaluate(()=>JSON.parse(localStorage.getItem("sector-nine-v0.3-local-playtest")||"null"));
+  expect(recorderAfter.pausedMs).toBeGreaterThan(recorderBefore.pausedMs);
+  expect(recorderAfter.lastPaused).toBe(false);
+  await expect(page.getByTestId("cash")).toHaveText("295.00 Cr");
+  const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem("sector-nine-v0.3-local-playtest")||"null"));
+  expect(stored.commands.demolish).toBe(0);
+  await page.getByRole("button",{name:"Area Demolish"}).click();
+  await page.mouse.move(bounds.x+start.x,bounds.y+start.y);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x+end.x,bounds.y+end.y);
+  await page.mouse.up();
+  await expect(confirmation).toContainText("Refund: 3.75 Cr");
+  await expect(confirmation).toContainText("Fixed sales terminal excluded: 1");
+  await confirmation.getByRole("button",{name:"Demolish selected"}).click();
+  await expect(page.getByTestId("cash")).toHaveText("298.75 Cr");
+  const confirmed=await page.evaluate(()=>JSON.parse(localStorage.getItem("sector-nine-v0.3-local-playtest")||"null"));
+  expect(confirmed.commands.demolish).toBe(1);
+  await page.reload();
+  await expect(page.getByTestId("cash")).toHaveText("298.75 Cr");
+});

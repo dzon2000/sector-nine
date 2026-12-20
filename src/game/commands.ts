@@ -1,6 +1,11 @@
 import {createGame,DEFINITIONS,DEPOSITS,COAL_DEPOSITS,COPPER_DEPOSITS,SILICON_DEPOSITS,ITEMS,SPLITTER_MODES,STEP,rotate,type SplitterMode,type Direction,type Entity,type GameState,type Kind} from "../domain/model";
 import {getActiveCorridorConfig} from "../domain/corridor";
 export type CommandResult={ok:boolean;message:string;state:GameState};
+export type GridPoint={x:number;y:number};
+export type ConveyorPlacement=GridPoint&{direction:Direction};
+export type ConveyorRunPreview={placements:ConveyorPlacement[];costCents:number;error?:string};
+export type DemolitionItemEvidence={id:number;kind:Kind;refundCents:number;destroyed:Partial<Record<(typeof ITEMS)[number],number>>};
+export type DemolitionPreview={start:GridPoint;end:GridPoint;ids:number[];excludedTerminalIds:number[];refundCents:number;items:DemolitionItemEvidence[]};
 function copy(s:GameState):GameState{return structuredClone(s);}
 /** Shared by the command and the board preview; evaluating a tile does not change the game. */
 export function placementError(s:GameState,kind:Exclude<Kind,"sell_terminal">,x:number,y:number):string|undefined {
@@ -41,6 +46,83 @@ export function place(s:GameState,kind:Exclude<Kind,"sell_terminal">,x:number,y:
       unpoweredProcessingTicks:0,coalBurned:0,lastServedFabricatorId:0,history:[]};
   n.entities.push({id:n.nextId++,kind,x,y,direction,output:null,belt:null,oreInput:0,inputBuffers:{},reservedInputs:{},cycle:null,status:"waiting_for_inputs",...(kind==="coal_generator"?{fuelTicksRemaining:0}:{}),...(kind==="splitter"?{splitterNext:0 as const}:{})});
   return {ok:true,message:`${DEFINITIONS[kind].label} constructed for ${(price/100).toFixed(2)} Cr.`,state:n};
+}
+
+/** Extend a grid path from its last cell toward a sampled target. Horizontal wins axis ties. */
+export function traceConveyorPath(path:readonly GridPoint[],next:GridPoint):GridPoint[] {
+  if(path.length===0)return [next];
+  const result=path.map(point=>({...point}));
+  const start=result[result.length-1];
+  if(!Number.isInteger(start.x)||!Number.isInteger(start.y)||!Number.isInteger(next.x)||!Number.isInteger(next.y)||Math.abs(next.x-start.x)>11||Math.abs(next.y-start.y)>11)
+    return [...result,{...next}];
+  let x=start.x,y=start.y;
+  const dx=next.x-x,dy=next.y-y;
+  const sx=Math.sign(dx),sy=Math.sign(dy);
+  const horizontalFirst=Math.abs(dx)>=Math.abs(dy);
+  const stepX=()=>{while(x!==next.x){x+=sx;result.push({x,y});}};
+  const stepY=()=>{while(y!==next.y){y+=sy;result.push({x,y});}};
+  if(horizontalFirst){stepX();stepY();}else{stepY();stepX();}
+  return result;
+}
+function orthogonal(a:GridPoint,b:GridPoint):boolean{return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)===1;}
+function deriveRun(path:readonly GridPoint[],selectedFacing:Direction):{placements:ConveyorPlacement[];error?:string} {
+  if(!["N","E","S","W"].includes(selectedFacing))return {placements:[],error:"Invalid selected facing."};
+  if(path.length===0)return {placements:[],error:"Conveyor run is empty."};
+  const seen=new Set<string>();
+  for(let i=0;i<path.length;i++){
+    const point=path[i];
+    if(!Number.isInteger(point.x)||!Number.isInteger(point.y))return {placements:[],error:"Conveyor path must use whole grid cells."};
+    const key=`${point.x},${point.y}`;
+    if(seen.has(key))return {placements:[],error:"Conveyor path cannot repeat a cell."};
+    seen.add(key);
+    if(i>0&&!orthogonal(path[i-1],point))return {placements:[],error:"Conveyor path must be contiguous and orthogonal."};
+  }
+  return {placements:path.map((point,index)=>{
+    const successor=path[index+1];
+    if(!successor)return {...point,direction:index===0?selectedFacing:directionBetween(path[index-1],point)};
+    return {...point,direction:directionBetween(point,successor)};
+  })};
+}
+function directionBetween(a:GridPoint,b:GridPoint):Direction {
+  if(b.x>a.x)return "E";if(b.x<a.x)return "W";if(b.y>a.y)return "S";return "N";
+}
+function evaluateConveyorRun(s:GameState,path:readonly GridPoint[],selectedFacing:Direction):{preview:ConveyorRunPreview;state:GameState} {
+  const derived=deriveRun(path,selectedFacing);
+  if(derived.error)return {preview:{placements:[],costCents:0,error:derived.error},state:s};
+  let candidate=s;
+  for(const item of derived.placements){
+    const error=placementError(candidate,"conveyor",item.x,item.y);
+    if(error)return {preview:{placements:derived.placements,costCents:derived.placements.length*DEFINITIONS.conveyor.price,error},state:s};
+    // Validation is sequential so repeated collisions and affordability use ordinary command rules.
+    const placed=place(candidate,"conveyor",item.x,item.y,item.direction);
+    if(!placed.ok)return {preview:{placements:derived.placements,costCents:derived.placements.length*DEFINITIONS.conveyor.price,error:placed.message},state:s};
+    candidate=placed.state;
+  }
+  return {preview:{placements:derived.placements,costCents:derived.placements.length*DEFINITIONS.conveyor.price},state:candidate};
+}
+export function previewConveyorRun(s:GameState,path:readonly GridPoint[],selectedFacing:Direction):ConveyorRunPreview{return evaluateConveyorRun(s,path,selectedFacing).preview;}
+export function placeConveyorRun(s:GameState,path:readonly GridPoint[],selectedFacing:Direction):CommandResult {
+  const {preview,state}=evaluateConveyorRun(s,path,selectedFacing);
+  if(preview.error)return {ok:false,message:preview.error,state:s};
+  return {ok:true,message:`Constructed ${preview.placements.length} conveyors for ${(preview.costCents/100).toFixed(2)} Cr.`,state};
+}
+function rectangle(s:GameState,start:GridPoint,end:GridPoint):DemolitionPreview {
+  if(!Number.isInteger(start.x)||!Number.isInteger(start.y)||!Number.isInteger(end.x)||!Number.isInteger(end.y)||start.x<0||start.y<0||end.x<0||end.y<0||start.x>=s.width||end.x>=s.width||start.y>=s.height||end.y>=s.height)
+    return {start:{...start},end:{...end},ids:[],excludedTerminalIds:[],refundCents:0,items:[]};
+  const left=Math.min(start.x,end.x),right=Math.max(start.x,end.x),top=Math.min(start.y,end.y),bottom=Math.max(start.y,end.y);
+  const entities=s.entities.filter(e=>e.kind!=="sell_terminal"&&e.x>=left&&e.x<=right&&e.y>=top&&e.y<=bottom).sort((a,b)=>a.id-b.id);
+  const excludedTerminalIds=s.entities.filter(e=>e.kind==="sell_terminal"&&e.x>=left&&e.x<=right&&e.y>=top&&e.y<=bottom).map(e=>e.id).sort((a,b)=>a-b);
+  const items=entities.map(e=>({id:e.id,kind:e.kind,refundCents:Math.floor(DEFINITIONS[e.kind].price*0.75),destroyed:Object.fromEntries(ITEMS.map(item=>[item,(e.output===item?1:0)+(e.belt===item?1:0)+(e.inputBuffers?.[item]??0)+(e.reservedInputs?.[item]??0)]).filter(([,quantity])=>typeof quantity==="number"&&quantity>0)) as Partial<Record<(typeof ITEMS)[number],number>>}));
+  return {start:{...start},end:{...end},ids:entities.map(e=>e.id),excludedTerminalIds,refundCents:items.reduce((sum,item)=>sum+item.refundCents,0),items};
+}
+export function previewDemolition(s:GameState,start:GridPoint,end:GridPoint):DemolitionPreview{return rectangle(s,start,end);}
+export function demolishBatch(s:GameState,start:GridPoint,end:GridPoint,confirmed:DemolitionPreview):CommandResult {
+  const fresh=rectangle(s,start,end);
+  if(JSON.stringify(fresh)!==JSON.stringify(confirmed))return {ok:false,message:"Demolition selection changed. Review the refreshed preview and confirm again.",state:s};
+  if(fresh.ids.length===0)return {ok:false,message:"No demolishable structures are selected.",state:s};
+  let candidate=s;
+  for(const id of fresh.ids){const result=remove(candidate,id,true);if(!result.ok)return {ok:false,message:result.message,state:s};candidate=result.state;}
+  return {ok:true,message:`Demolished ${fresh.ids.length} structures. Refunded ${(fresh.refundCents/100).toFixed(2)} Cr; buffered items destroyed.`,state:candidate};
 }
 export function setSplitterMode(s:GameState,id:number,mode:SplitterMode):CommandResult {
   if(!s.chapterIV)

@@ -82,8 +82,13 @@ Object.assign(window,{boardTest:{
     render();
   },
   activateCorridor:()=>{
-    game={...game,serviceCorridorFixtureId:"test-access-line-v1",entities:[...game.entities,entity(12,"conveyor",1,1,{})]};
+    game={...game,introOpen:false,introSeen:true,serviceCorridorFixtureId:"test-access-line-v1",entities:[...game.entities,
+      entity(12,"conveyor",1,1,{}),entity(13,"assembler",3,1,{})]};
     tool="conveyor";render();
+  },
+  removeCorridorTarget:()=>{
+    game={...game,entities:game.entities.filter(candidate=>candidate.id!==13)};
+    render();
   },
   unmount:()=>root.unmount(),
 }});

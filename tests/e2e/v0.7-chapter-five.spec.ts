@@ -66,7 +66,7 @@ test("Chapter V Independent recorder and archive survive reload on either side o
   await page.keyboard.press("Escape");
   await expect(briefing).toBeFocused();
   await page.getByRole("combobox",{name:"Simulation speed"}).selectOption("2");
-  const run=page.getByRole("button",{name:/Run$/});
+  const run=page.getByRole("button",{name:"▶ Run"});
   const pause=page.getByRole("button",{name:/Pause$/});
   await run.click();
   await page.clock.runFor(14_500);

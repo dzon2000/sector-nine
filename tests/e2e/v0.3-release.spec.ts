@@ -9,11 +9,11 @@ test("WP6 hidden-tab pause does not advance active ticks or mission window",asyn
     Object.defineProperty(document,"hidden",{configurable:true,get:()=>true});
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await expect(page.getByRole("button",{name:/Run/})).toBeVisible();
+  await expect(page.getByRole("button",{name:"▶ Run"})).toBeVisible();
   const before=await page.getByText(/Tick \d+ · PAUSED/).textContent();
   await page.waitForTimeout(1400);
   await expect(page.getByText(/Tick \d+ · PAUSED/)).toHaveText(before!);
   await page.reload();
   await expect(page.getByText(/Tick \d+ · PAUSED/)).toHaveText(before!);
-  await expect(page.getByRole("button",{name:/Run/})).toBeVisible();
+  await expect(page.getByRole("button",{name:"▶ Run"})).toBeVisible();
 });

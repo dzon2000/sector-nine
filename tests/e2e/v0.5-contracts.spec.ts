@@ -55,7 +55,7 @@ test("WP4 enters Chapter III explicitly and restores accepted M11 progress",asyn
   await expect(contracts).toContainText(/window/i);
   await expect(contracts).toContainText(/streak|consecutive/i);
   await expect(contracts.getByRole("button",{name:"Accept Contract",exact:true})).toHaveCount(0);
-  await page.getByRole("button",{name:/Run$/}).click();
+  await page.getByRole("button",{name:"▶ Run"}).click();
   await expect(contracts).toContainText(/Window:\s*[1-9]\d*\s*\/\s*60 active ticks/i);
   await page.getByRole("button",{name:/Pause$/}).click();
   await expect(page.getByTestId("save-status")).toHaveText("Saved");
@@ -179,7 +179,7 @@ test("WP5 replays the shared conclusion and leaves the completed factory running
   await expect(contracts.getByRole("button",{name:"Accept Contract"})).toHaveCount(0);
   const tick=page.locator(".board-title").getByText(/^Tick/);
   const before=await tick.innerText();
-  await page.getByRole("button",{name:/Run$/}).click();
+  await page.getByRole("button",{name:"▶ Run"}).click();
   await expect.poll(async()=>Number((await tick.innerText()).match(/^Tick (\d+)/)?.[1]))
     .toBeGreaterThan(Number(before.match(/^Tick (\d+)/)?.[1]));
 });

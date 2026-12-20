@@ -42,7 +42,7 @@ test("cancelling an area demolition keeps cash and recorder counts unchanged",as
   await expect(page.getByTestId("cash")).toHaveText("295.00 Cr");
   await page.getByRole("button",{name:/Local playtest/}).click();
   await page.getByTestId("start-playtest").click();
-  if((await page.locator(".board-title").innerText()).includes("PAUSED"))await page.getByRole("button",{name:/Run/}).click();
+  if((await page.locator(".board-title").innerText()).includes("PAUSED"))await page.getByRole("button",{name:"▶ Run"}).click();
   await expect(page.locator(".board-title")).toContainText("RUNNING");
   await page.getByRole("button",{name:"Area Demolish"}).click();
   const bounds=await board.boundingBox();

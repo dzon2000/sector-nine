@@ -123,7 +123,7 @@ test("M15 ships copper, restores circuit service after reload, and unlocks one r
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
   await openCheckpoint(page, "independent");
   await page.getByRole("button", { name: "Start Chapter IV" }).click();
-  await page.getByRole("button", { name: /Run$/ }).click();
+  await page.getByRole("button", { name: "▶ Run" }).click();
   await page.clock.runFor(29_000);
   await expect(page.getByRole("heading", { name: "Answer the Call" })).toBeVisible();
   await page.clock.runFor(2_000);
@@ -152,7 +152,7 @@ test("M15 ships copper, restores circuit service after reload, and unlocks one r
   await page.mouse.click(point.x, point.y);
   const routing = page.getByRole("combobox", { name: "Splitter routing" });
   await expect(routing.locator('option[value="forward"]')).toHaveText("Priority forward (N)");
-  await page.getByRole("button", { name: /Run$/ }).click();
+  await page.getByRole("button", { name: "▶ Run" }).click();
   await page.clock.runFor(50_000);
   await expect(page.getByText("Copper ore shipped · 3 / 3")).toBeVisible();
   await expect(page.getByText("Restore circuit continuity", { exact: true })).toBeVisible();
@@ -168,7 +168,7 @@ test("M15 ships copper, restores circuit service after reload, and unlocks one r
   const restoredPoint = await tile();
   await page.mouse.click(restoredPoint.x, restoredPoint.y);
   await page.getByRole("combobox", { name: "Splitter routing" }).selectOption("clockwise");
-  await page.getByRole("button", { name: /Run$/ }).click();
+  await page.getByRole("button", { name: "▶ Run" }).click();
   await page.clock.runFor(65_000);
   const reply = page.getByText("Sector 9, we can see your line again.", { exact: true });
   await expect(reply).toHaveCount(1);

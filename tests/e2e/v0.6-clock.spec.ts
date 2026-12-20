@@ -8,7 +8,7 @@ test("M1 keyboard speed control, pause and visibility use fresh tick intervals",
   const tickReadout = page.locator(".board-title");
   const speed = page.getByRole("combobox", {name: "Simulation speed"});
   const pause = page.getByRole("button", {name: /Pause/});
-  const run = page.getByRole("button", {name: /Run/});
+  const run = page.getByRole("button", {name: "▶ Run"});
   await expect(speed).toHaveValue("1");
   await expect(page.getByText("Profit / sim min")).toBeVisible();
   await expect(tickReadout).toContainText("Tick 0");

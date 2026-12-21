@@ -75,7 +75,8 @@ function meetsCandidateBlock(rows:ReturnType<typeof physicalTrace>["rows"],acces
   if(kind==="m19")return meetsM19Candidate(stage);
   if(kind==="m20_gear")return stage.gearMade>=5&&stage.gearSold>=5;
   if(kind==="m20_circuit")return stage.circuitMade>=6&&stage.circuitSold>=6;
-  return stage.operatingProfitCents>=30000&&stage.powerCoverage===1&&stage.positiveDemandTicks>0&&stage.unpoweredProcessingTicks===0;
+  return stage.gearMade>=5&&stage.circuitMade>=6&&stage.operatingProfitCents>=30000&&stage.powerCoverage===1&&
+    stage.positiveDemandTicks>0&&stage.unpoweredProcessingTicks===0;
 }
 function pacedTrace(start:GameState,ticks:number,speed:SimulationSpeed){
   let state=start;const rows:ReturnType<typeof physicalTrace>["rows"]=[];
@@ -101,6 +102,8 @@ describe("v0.8 WP4 paid access candidate probe",()=>{
     const positiveDemand=zeroDemand.map(row=>({...row,powerDemand:1,powerServed:1}));
     expect(meetsCandidateBlock(positiveDemand,Array(30).fill(true),"m19")).toBe(true);
     expect(meetsCandidateBlock(positiveDemand,Array(30).fill(true),"m20_stable")).toBe(true);
+    const noStageThreeProduction=positiveDemand.map(row=>({...row,gearMade:0,circuitMade:0}));
+    expect(meetsCandidateBlock(noStageThreeProduction,Array(30).fill(true),"m20_stable")).toBe(false);
     const missingPower=positiveDemand.map(row=>({...row,powerCovered:false,powerServed:0}));
     expect(meetsCandidateBlock(missingPower,Array(30).fill(true),"m19")).toBe(false);
     expect(meetsCandidateBlock(missingPower,Array(30).fill(true),"m20_stable")).toBe(false);

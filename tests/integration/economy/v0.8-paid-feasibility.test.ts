@@ -1,6 +1,3 @@
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
 import {describe,expect,it,vi} from "vitest";
 import {validateSave} from "../../../src/persistence/indexedDb";
 import {validateCorridor,type CorridorConfig} from "../../../src/domain/corridor";

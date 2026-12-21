@@ -1,6 +1,3 @@
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
-Failed to create stream fd: Operation not permitted
 # Proposed v0.8 Chapter VI mission and corridor rules
 
 **Status:** Proposal only; not frozen or authorized for production implementation. Prepared for Product Owner review after WP4 paid-feasibility probes.

@@ -146,3 +146,23 @@ body{overflow:hidden}
 
 .chapter-playtest-picker label{display:grid;gap:4px;margin-block:10px}
 .chapter-playtest-picker select{font:inherit;color:inherit;background:#25394f;border:1px solid #668496;border-radius:4px;padding:6px;max-width:100%}
+
+/* v0.8 WP3: industrial graphite surfaces and an opt-in, readable diagnostic key. */
+body{background:#121920;color:#f2eee2}
+button{border-color:#52616b;background:#26313a;color:#f2eee2}
+button:hover{background:#35434d}
+button:focus-visible{outline-color:#e4b45d}
+header,.app>footer{background:#1b252d;border-color:#53616a}
+.brand strong,.progress{color:#e4b45d}
+.workspace>aside{background:#202a32;border-color:#46545e}
+.palette button.active{background:#364751;border-color:#e4b45d}
+.center .board{border-color:#53616a;box-shadow:0 10px 38px #0008}
+.diagnostic-toggle{display:flex;align-items:center;gap:7px;align-self:center;margin:0 0 5px;color:#f2eee2;font-size:12px;line-height:1.35}
+.diagnostic-toggle input{width:16px;height:16px;margin:0;accent-color:#e4b45d}
+.diagnostic-toggle:focus-within{outline:2px solid #e4b45d;outline-offset:3px;border-radius:2px}
+.diagnostic-legend{max-width:min(100%,528px);margin:0 0 6px;padding:5px 9px;border:1px solid #53616a;border-radius:3px;
+  background:#18212a;color:#f2eee2;font-size:11px;line-height:1.35;text-align:center}
+@media (min-width:981px){
+  .diagnostic-toggle{margin-bottom:0}
+  .diagnostic-legend{margin-bottom:2px}
+}

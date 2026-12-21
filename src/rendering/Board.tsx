@@ -66,7 +66,7 @@ function blockedCargoMark(x:number,y:number,radius=5){
     .rect(x-1,y-3,2,4).rect(x-1,y+2,2,1).fill(0xffe8df);
 }
 
-export function Board({state,tool,direction,onTile,onDragRotate,selectedId,onBeltRun,onAreaDemolish}:{state:GameState;tool:Tool;direction:Direction;onTile:(x:number,y:number)=>number|null;onDragRotate:(id:number,direction:Direction)=>void;selectedId:number|null;onBeltRun?:(path:GridPoint[],facing:Direction)=>void;onAreaDemolish?:(start:GridPoint,end:GridPoint)=>void}){
+export function Board({state,tool,direction,onTile,onDragRotate,selectedId,onBeltRun,onAreaDemolish,diagnosticsVisible=false}:{state:GameState;tool:Tool;direction:Direction;onTile:(x:number,y:number)=>number|null;onDragRotate:(id:number,direction:Direction)=>void;selectedId:number|null;onBeltRun?:(path:GridPoint[],facing:Direction)=>void;onAreaDemolish?:(start:GridPoint,end:GridPoint)=>void;diagnosticsVisible?:boolean}){
   const active=useRef<{id:number|null;pointerId:number;startX:number;startY:number;tileX:number;tileY:number;handledOnDown:boolean;mode:Tool;path:GridPoint[]}|null>(null);
   const surface=useRef<HTMLDivElement>(null);
   const [renderer,setRenderer]=useState<{app:Application;textures?:BoardTextures}|null>(null);
@@ -257,6 +257,18 @@ export function Board({state,tool,direction,onTile,onDragRotate,selectedId,onBel
         const label=new Text({label:`structure:${e.kind}`,text:STRUCTURE_GLYPHS[e.kind],
           style:{fontSize:18,fontWeight:"bold",fill:0x101a27}});
         label.position.set(X+9,Y+10);layer.addChild(label);
+      }
+      if(diagnosticsVisible){
+        const diagnostic=lastTick?.entities[String(e.id)];
+        if(diagnostic){
+          const label=diagnostic.status==="power_denied"?"P!":diagnostic.status==="output_blocked"?"!":
+            diagnostic.status==="input_starved"?"I?":diagnostic.status==="working"?"W":"·";
+          const color=diagnostic.status==="power_denied"||diagnostic.status==="output_blocked"?0xff9177:
+            diagnostic.status==="input_starved"?0xe4b45d:0xf2eee2;
+          const mark=new Text({label:`diagnostic:${e.id}:${diagnostic.status}`,text:label,
+            style:{fontSize:9,fontWeight:"bold",fill:color,stroke:{color:0x18212a,width:3}}});
+          mark.position.set(X+4,Y+3);layer.addChild(mark);
+        }
       }
       if(selected)layer.addChild(selectionFrame(X,Y,previewing));
       const stock=processorCargoSummary(e);

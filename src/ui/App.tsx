@@ -29,6 +29,7 @@ import {loadGame,saveGame,restartGame} from "../persistence/indexedDb";
 import {Board,type Tool} from "../rendering/Board";
 import {CorridorStatusPanel} from "./CorridorStatusPanel";
 import {splitterOutlets} from "../rendering/splitterOutlets";
+import {formatUtilization} from "./diagnosticFormat";
 import {startPlaytest,resumePlaytest,advancePlaytest,annotatePlaytest,recordPlaytestCommand,finishPlaytest,buildPlaytestReport,activePlaytestWallMs,isPlaytestSession,chapterPlaytestRecorderKey,discardChapterPlaytestRecording,type PlaytestSession,type PlaytestCommand,type PlaytestActivity} from "./playtest";
 import {createSimulationClock,type SimulationSpeed} from "./simulationClock";
 const PLAYTEST_KEY="sector-nine-v0.3-local-playtest";
@@ -57,6 +58,7 @@ export default function App(){
   const [game,setGame]=useState<GameState|null>(null);
   const latest=useRef<GameState|null>(null);
   const [tool,setTool]=useState<Tool>("select");
+  const [diagnosticsVisible,setDiagnosticsVisible]=useState(false);
   const [areaConfirmation,setAreaConfirmation]=useState<{start:GridPoint;end:GridPoint;preview:DemolitionPreview;revision:number}|null>(null);
   const areaConfirmationRef=useRef<typeof areaConfirmation>(null);
   areaConfirmationRef.current=areaConfirmation;
@@ -462,7 +464,9 @@ export default function App(){
       </p>)}
     </section></>}
     </aside><main className="center"><div className="board-title"><span>SECTOR MAP · 12 × 12</span><span>Tick {game.tick} · {game.paused||areaConfirmation?"PAUSED":"RUNNING"}</span></div>
-      <Board state={game} tool={tool} direction={direction} selectedId={selected} onTile={tile} onDragRotate={directRotate}
+      <label className="diagnostic-toggle"><input type="checkbox" checked={diagnosticsVisible} onChange={event=>setDiagnosticsVisible(event.currentTarget.checked)}/> Factory diagnostics overlay</label>
+      {diagnosticsVisible&&<p className="diagnostic-legend" aria-label="Factory diagnostics legend">P! Power denied · ! Output blocked · I? Missing input · W Working · · Idle</p>}
+      <Board state={game} tool={tool} direction={direction} selectedId={selected} diagnosticsVisible={diagnosticsVisible} onTile={tile} onDragRotate={directRotate}
         onBeltRun={runBeltBatch} onAreaDemolish={requestAreaDemolition}/>
       <CorridorStatusPanel state={game}/>
       <div className="board-context">
@@ -485,6 +489,8 @@ export default function App(){
                 <p>Terminal intake: {terminalCounters.totalSales} items across {terminalCounters.ticks} ticks.</p>:
                 <dl>
                   <dt>Processing</dt><dd>{Math.round(100*machineCounters.workingTicks/machineCounters.ticks)}% ({machineCounters.workingTicks} ticks)</dd>
+                  <dt>Utilization</dt><dd>{formatUtilization(machineCounters)}</dd>
+                  <dt>Power denied</dt><dd>{machineCounters.powerDeniedTicks} ticks</dd>
                   <dt>Missing inputs</dt><dd>{Math.round(100*machineCounters.inputStarvedTicks/machineCounters.ticks)}% ({machineCounters.inputStarvedTicks} ticks)</dd>
                   <dt>Blocked output</dt><dd>{Math.round(100*machineCounters.outputBlockedTicks/machineCounters.ticks)}% ({machineCounters.outputBlockedTicks} ticks)</dd>
                   <dt>Completed units</dt><dd>{machineCounters.completedUnits} ({machineCounters.completedPer60Ticks.toFixed(1)}/60 ticks)</dd>

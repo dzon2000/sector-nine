@@ -56,16 +56,18 @@ export interface Entity {
   splitterMode?: SplitterMode;
 }
 export interface Accounting { tick: number; revenueCents: number; costCents: number; }
-export type DiagnosticStatus = "working"|"input_starved"|"output_blocked"|"idle";
+export type DiagnosticStatus = "working"|"input_starved"|"output_blocked"|"idle"|"power_denied";
 export interface DiagnosticEntityTick {
   status:DiagnosticStatus;
   completedUnits:number;
   conveyorMoves:number;
   conveyorStalledTicks:number;
+  productiveSample?:boolean;
 }
 export interface DiagnosticTick {
   tick:number;
   entities:Record<string,DiagnosticEntityTick>;
+  powerDeniedFabricatorIds?:number[];
   terminalSales:Record<Item,number>;
   chapterIVProduction?:Record<"circuit"|"gear",number>;
   chapterVProduction?:Record<"circuit"|"gear",number>;

@@ -59,6 +59,7 @@ export function tick(state:GameState):GameState {
   const demand=requesting.length;
   const served=servedIds.size;
   const deficient=demand-served;
+  const powerDeniedFabricatorIds=requesting.filter(e=>!servedIds.has(e.id)).map(e=>e.id);
   // Phase 1: finish due cycles; output cannot be replaced if occupied.
   for(const e of s.entities){
     if(["iron_mine","coal_mine","copper_mine","silicon_extractor"].includes(e.kind)){
@@ -213,12 +214,15 @@ export function tick(state:GameState):GameState {
     }else if(e.kind==="coal_generator"){
       status=(e.fuelTicksRemaining??0)>0?"working":"input_starved";
     }else if(recipeFor(e.kind)){
-      if(e.output!==null)status="output_blocked";
+      if(powerDeniedFabricatorIds.includes(e.id))status="power_denied";
+      else if(e.output!==null)status="output_blocked";
       else if(e.cycle!==null)status="working";
       else status="input_starved";
     }
     observations[String(e.id)]={
       status,completedUnits:completions.get(e.id)??0,
+      productiveSample:recipeFor(e.kind)!==undefined&&
+        (completions.has(e.id)||(e.cycle!==null&&!(e.kind==="circuit_fabricator"&&powerDeniedFabricatorIds.includes(e.id)))),
       conveyorMoves:(e.kind==="conveyor"||e.kind==="splitter")&&diagnosticDepartures.has(e.id)?1:0,
       conveyorStalledTicks:(e.kind==="conveyor"||e.kind==="splitter")&&conveyorOccupiedAtTransfer.has(e.id)&&
         !diagnosticDepartures.has(e.id)?1:0
@@ -242,7 +246,7 @@ export function tick(state:GameState):GameState {
   recordChapterTick(s,tickSales,(s.materialLedger?.circuit.produced??0)-priorCircuitsProduced,
     s.power?.demandCovered===true);
   recordDiagnostics(s,observations,tickSales,chapterIVActive&&contractProduction?contractProduction:undefined,
-    chapterVActive&&contractProduction?contractProduction:undefined);
+    chapterVActive&&contractProduction?contractProduction:undefined,powerDeniedFabricatorIds);
   updateMission(s);
   if(chapterIVActive&&contractProduction){
     const shipmentCount=s.chapterIV!.copperShipmentTicks.length;

@@ -42,8 +42,8 @@ function physicalTrace(start:GameState,ticks:number){
     rows.push({tick:state.tick,gearMade:state.materialLedger!.gear.produced-before.materialLedger!.gear.produced,
       circuitMade:state.materialLedger!.circuit.produced-before.materialLedger!.circuit.produced,
       gearSold:sales.gear,circuitSold:sales.circuit,revenueCents:state.lastEvent.revenueCents,
-      costCents:state.lastEvent.costCents,powerCovered:power?.demandCovered??true,
-      powerDemand:power?.demand??0,powerServed:power?.served??0});
+      costCents:state.lastEvent.costCents,powerCovered:power?.demandCovered??false,
+      powerDemand:power?.demand??0,powerServed:power?.served??0,powerUnpowered:power?.unpoweredProcessingTicks??0});
     cashFloor=Math.min(cashFloor,state.balanceCents);
   }
   const stock=stockOnHand(state.entities);
@@ -58,12 +58,14 @@ function stageEvidence(rows:ReturnType<typeof physicalTrace>["rows"]){
       gearMade:selected.reduce((n,r)=>n+r.gearMade,0),gearSold:selected.reduce((n,r)=>n+r.gearSold,0),
       circuitMade:selected.reduce((n,r)=>n+r.circuitMade,0),circuitSold:selected.reduce((n,r)=>n+r.circuitSold,0),
       operatingProfitCents:selected.reduce((n,r)=>n+r.revenueCents-r.costCents,0),
-      powerCoverage:selected.filter(r=>r.powerCovered).length/selected.length};
+      powerCoverage:selected.filter(r=>r.powerCovered).length/selected.length,
+      positiveDemandTicks:selected.filter(r=>r.powerDemand>0).length,
+      unpoweredProcessingTicks:selected.reduce((n,r)=>n+r.powerUnpowered,0)};
   });
 }
 function meetsM19Candidate(stage:ReturnType<typeof stageEvidence>[number]){
   return stage.gearMade>=9&&stage.gearSold>=9&&stage.circuitMade>=7&&stage.circuitSold>=7&&
-    stage.operatingProfitCents>=30000&&stage.powerCoverage===1;
+    stage.operatingProfitCents>=30000&&stage.powerCoverage===1&&stage.positiveDemandTicks>0&&stage.unpoweredProcessingTicks===0;
 }
 function meetsCandidateBlock(rows:ReturnType<typeof physicalTrace>["rows"],access:readonly boolean[],kind:"m18"|"m19"|"m20_gear"|"m20_circuit"|"m20_stable"){
   if(rows.length!==30||access.length!==30||rows.some((row,i)=>i>0&&row.tick!==rows[i-1].tick+1))return false;
@@ -73,7 +75,7 @@ function meetsCandidateBlock(rows:ReturnType<typeof physicalTrace>["rows"],acces
   if(kind==="m19")return meetsM19Candidate(stage);
   if(kind==="m20_gear")return stage.gearMade>=5&&stage.gearSold>=5;
   if(kind==="m20_circuit")return stage.circuitMade>=6&&stage.circuitSold>=6;
-  return stage.operatingProfitCents>=30000&&stage.powerCoverage===1;
+  return stage.operatingProfitCents>=30000&&stage.powerCoverage===1&&stage.positiveDemandTicks>0&&stage.unpoweredProcessingTicks===0;
 }
 function pacedTrace(start:GameState,ticks:number,speed:SimulationSpeed){
   let state=start;const rows:ReturnType<typeof physicalTrace>["rows"]=[];
@@ -82,8 +84,8 @@ function pacedTrace(start:GameState,ticks:number,speed:SimulationSpeed){
       gearMade:state.materialLedger!.gear.produced-before.materialLedger!.gear.produced,
       circuitMade:state.materialLedger!.circuit.produced-before.materialLedger!.circuit.produced,
       gearSold:sample.terminalSales.gear,circuitSold:sample.terminalSales.circuit,
-      revenueCents:state.lastEvent.revenueCents,costCents:state.lastEvent.costCents,powerCovered:power?.demandCovered??true,
-      powerDemand:power?.demand??0,powerServed:power?.served??0});};
+      revenueCents:state.lastEvent.revenueCents,costCents:state.lastEvent.costCents,powerCovered:power?.demandCovered??false,
+      powerDemand:power?.demand??0,powerServed:power?.served??0,powerUnpowered:power?.unpoweredProcessingTicks??0});};
   vi.useFakeTimers();const clock=createSimulationClock(step);
   try{clock.update(true,speed);for(let n=0;n<ticks;n++)vi.advanceTimersToNextTimer();clock.update(false,speed);}
   finally{clock.dispose();vi.useRealTimers();}
@@ -91,6 +93,21 @@ function pacedTrace(start:GameState,ticks:number,speed:SimulationSpeed){
 }
 
 describe("v0.8 WP4 paid access candidate probe",()=>{
+  it("rejects M19 and M20 stable blocks without known positive-demand, fully served power evidence",()=>{
+    const zeroDemand=Array.from({length:30},(_,i)=>({tick:i,gearMade:1,gearSold:1,circuitMade:1,circuitSold:1,
+      revenueCents:1000,costCents:0,powerCovered:true,powerDemand:0,powerServed:0,powerUnpowered:0}));
+    expect(meetsCandidateBlock(zeroDemand,Array(30).fill(true),"m19")).toBe(false);
+    expect(meetsCandidateBlock(zeroDemand,Array(30).fill(true),"m20_stable")).toBe(false);
+    const positiveDemand=zeroDemand.map(row=>({...row,powerDemand:1,powerServed:1}));
+    expect(meetsCandidateBlock(positiveDemand,Array(30).fill(true),"m19")).toBe(true);
+    expect(meetsCandidateBlock(positiveDemand,Array(30).fill(true),"m20_stable")).toBe(true);
+    const missingPower=positiveDemand.map(row=>({...row,powerCovered:false,powerServed:0}));
+    expect(meetsCandidateBlock(missingPower,Array(30).fill(true),"m19")).toBe(false);
+    expect(meetsCandidateBlock(missingPower,Array(30).fill(true),"m20_stable")).toBe(false);
+    const deniedRequester=positiveDemand.map((row,index)=>({...row,powerUnpowered:index===0?1:0}));
+    expect(meetsCandidateBlock(deniedRequester,Array(30).fill(true),"m19")).toBe(false);
+    expect(meetsCandidateBlock(deniedRequester,Array(30).fill(true),"m20_stable")).toBe(false);
+  });
   it("keeps both paid M17 layouts reachable and identifies occupied, disconnected, and diagonal candidates",()=>{
     for(const source of [independent,corporate]){
       const state=replay(source);

@@ -311,6 +311,8 @@ describe("v0.4 WP1 fuel and arbitration boundary regressions",()=>{
     expect(a.power.lastServedFabricatorId).toBe(ids[1]);
     const removed=remove(a,ids[1],true);
     expect(removed.ok).toBe(true);
+    expect(removed.state.diagnostics!.samples.every(sample=>
+      !sample.powerDeniedFabricatorIds?.includes(ids[1]))).toBe(true);
     a=tick(removed.state) as any;
     expect(a.power.lastServedFabricatorId).toBe(ids[2]);
     expect(a.power).toMatchObject({demand:2,served:1,unpoweredProcessingTicks:1});

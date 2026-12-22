@@ -17,10 +17,10 @@ const technology:Partial<Record<Kind,AnyTechnologyId>>={
 };
 
 export function toolLabel(tool:Tool){
-  return tool==="select"?"Inspect":tool==="demolish"?"Demolish":DEFINITIONS[tool].label;
+  return tool==="select"?"Inspect":tool==="demolish"?"Demolish":tool==="belt_run"?"Belt Run":tool==="area_demolish"?"Area Demolish":DEFINITIONS[tool].label;
 }
 
-function Frame({kind}:{kind:Exclude<Tool,"select"|"demolish">}){
+function Frame({kind}:{kind:Exclude<Kind,"sell_terminal">}){
   const {frame}=atlas.frames[kind];
   const style:CSSProperties={
     width:frame.w,height:frame.h,backgroundImage:`url("${atlasUrl}")`,
@@ -52,5 +52,12 @@ export function ConstructionTools({game,tool,onSelect,onLocked}:{
     </section>)}
     <button className={tool==="demolish"?"active danger":"danger"} aria-pressed={tool==="demolish"}
       onClick={()=>onSelect("demolish")}>Demolish</button>
+    <section className="tool-group" aria-label="Batch construction tools">
+      <h3>Batch tools</h3>
+      <button className={tool==="belt_run"?"construction-tool active":"construction-tool"}
+        aria-pressed={tool==="belt_run"} onClick={()=>onSelect("belt_run")}>Belt Run</button>
+      <button className={tool==="area_demolish"?"construction-tool active danger":"construction-tool danger"}
+        aria-pressed={tool==="area_demolish"} onClick={()=>onSelect("area_demolish")}>Area Demolish</button>
+    </section>
   </>;
 }

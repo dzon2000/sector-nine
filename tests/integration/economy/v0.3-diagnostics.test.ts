@@ -4,6 +4,9 @@ import {place,remove,setPause} from "../../../src/game/commands";
 import {tick,runTicks} from "../../../src/simulation/engine";
 import {entityDiagnostics,terminalDiagnostics,diagnosticHint} from "../../../src/game/diagnostics";
 import {validateSave} from "../../../src/persistence/indexedDb";
+import independentChapterV from "../../../src/game/checkpoints/v-independent.json";
+import corporateChapterV from "../../../src/game/checkpoints/v-corporate.json";
+import {formatUtilization} from "../../../src/ui/diagnosticFormat";
 
 function add(s:GameState,kind:"conveyor"|"furnace"|"iron_mine"|"coal_mine"|"assembler"|"advanced_furnace",x:number,y:number,direction:"N"|"E"|"S"|"W"="E"):GameState{
   const r=place(s,kind,x,y,direction);
@@ -22,6 +25,33 @@ function setupMachine():GameState{
   return s;
 }
 describe("WP4 authoritative 60-active-tick diagnostic counters",()=>{
+  it("records the exact unserved fabricator and gives power denial diagnostic precedence",()=>{
+    let s=createGame();
+    s.paused=false;
+    s.entities.push(raw("circuit_fabricator",s.nextId++,4,4,{cycle:3}));
+    s.entities.push(raw("circuit_fabricator",s.nextId++,5,4,{cycle:3}));
+    s=tick(s);
+    const sample=s.diagnostics!.samples.at(-1)!;
+    expect(sample.entities["2"]).toMatchObject({status:"power_denied",productiveSample:false});
+    expect(sample.entities["3"]).toMatchObject({status:"power_denied",productiveSample:false});
+    expect(sample.powerDeniedFabricatorIds).toEqual([2,3]);
+  });
+  it("reports utilization with its observed and known sample counts, without inventing legacy values",()=>{
+    let s=setupMachine();
+    const furnace=s.entities.find(e=>e.kind==="furnace")!;
+    s=runTicks(s,3);
+    const full=entityDiagnostics(s,furnace.id)!;
+    expect(full.utilizationPercent).toBe(0);
+    expect(full.utilizationSampleCount).toBe(3);
+    expect(full.utilizationWindowTicks).toBe(3);
+    // Current-version shipped checkpoints can contain history from before this
+    // field was added. Those samples are unknown, not idle/zero-utilization.
+    for(const sample of s.diagnostics!.samples)delete sample.entities[String(furnace.id)]!.productiveSample;
+    const partial=entityDiagnostics(s,furnace.id)!;
+    expect(partial.utilizationPercent).toBeNull();
+    expect(partial.utilizationSampleCount).toBe(0);
+    expect(partial.utilizationWindowTicks).toBe(3);
+  });
   it("classifies missing ore/coal/ingots as input starvation once per entity and simulation tick",()=>{
     let s=setupMachine();
     s=runTicks(s,60);
@@ -50,6 +80,8 @@ describe("WP4 authoritative 60-active-tick diagnostic counters",()=>{
     const d=entityDiagnostics(s,furnace.id)!;
     expect(d.ticks).toBe(6);
     expect(d.completedUnits).toBe(1);
+    expect(s.diagnostics!.samples.some(sample=>sample.entities[String(furnace.id)]?.completedUnits===1&&
+      sample.entities[String(furnace.id)]?.productiveSample===true)).toBe(true);
     expect(d.workingTicks+d.inputStarvedTicks+d.outputBlockedTicks).toBe(6);
     expect(d.outputBlockedTicks).toBeGreaterThan(0);
     expect(d.completedPer60Ticks).toBe(10); // 1 / 6 * 60
@@ -129,6 +161,18 @@ describe("WP4 authoritative 60-active-tick diagnostic counters",()=>{
     expect(restored).toEqual(s);
     expect(runTicks(restored,100)).toEqual(runTicks(s,100));
   });
+  it.each([["Independent",independentChapterV],["Corporate",corporateChapterV]] as const)(
+    "accepts the shipped %s paid checkpoint and preserves its observed utilization denominator",(_route,checkpoint)=>{
+      const restored=validateSave(checkpoint);
+      const existing=restored.entities.find(entity=>restored.diagnostics!.samples.some(sample=>sample.entities[String(entity.id)]));
+      expect(existing).toBeDefined();
+      const counters=entityDiagnostics(restored,existing!.id)!;
+      expect(counters.utilizationSampleCount).toBeLessThanOrEqual(counters.utilizationWindowTicks);
+      const display=formatUtilization(counters);
+      expect(display).toContain(`${counters.utilizationSampleCount} productive samples`);
+      expect(display).toContain(`${counters.utilizationWindowTicks}/60 active ticks observed`);
+    }
+  );
   it("rejects corrupt diagnostic samples without discarding existing save",()=>{
     let s=createGame();s.paused=false;s=runTicks(s,5);
     const corrupt=structuredClone(s);
@@ -137,5 +181,15 @@ describe("WP4 authoritative 60-active-tick diagnostic counters",()=>{
     const duplicate=structuredClone(s);
     duplicate.diagnostics!.samples.push({...duplicate.diagnostics!.samples.at(-1)!});
     expect(()=>validateSave(duplicate)).toThrow();
+    const unknownDeniedId=structuredClone(s);
+    unknownDeniedId.diagnostics!.samples[0].powerDeniedFabricatorIds=[999];
+    expect(()=>validateSave(unknownDeniedId)).toThrow();
+    const wrongKindDeniedId=structuredClone(s);
+    wrongKindDeniedId.diagnostics!.samples[0].powerDeniedFabricatorIds=[2];
+    expect(()=>validateSave(wrongKindDeniedId)).toThrow();
+    const malformedProductiveFlag=structuredClone(s);
+    const sampledId=Object.keys(malformedProductiveFlag.diagnostics!.samples[0].entities)[0]!;
+    malformedProductiveFlag.diagnostics!.samples[0].entities[sampledId]!.productiveSample="yes" as unknown as boolean;
+    expect(()=>validateSave(malformedProductiveFlag)).toThrow();
   });
 });

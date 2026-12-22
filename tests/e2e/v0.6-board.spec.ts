@@ -8,7 +8,8 @@ type Node = {
 type BoardTest = {
   snapshot():Node[]; lifecycle():{initialized:number;destroyed:number};
   actions():string[]; setMode(mode:"alternating"|"forward"|"clockwise"):void;
-  setDirection(direction:"N"|"E"|"S"|"W"):void; clearCargo():void; addBlockedFabricator():void; unmount():void;
+  setDirection(direction:"N"|"E"|"S"|"W"):void; clearCargo():void; addBlockedFabricator():void; activateCorridor():void; removeCorridorTarget():void; unmount():void;
+  setTool(next:"select"|"conveyor"|"belt_run"|"area_demolish"):void;
 };
 declare global {interface Window {boardTest:BoardTest;}}
 
@@ -24,6 +25,111 @@ async function scene(page:Page,label:string){
 }
 const fixture="/tests/e2e/fixtures/v06-board.html";
 const atlas="**/sector-nine-v06*.png";
+
+test("shows fixture corridor state and the same protected-tile rejection in placement preview",async({page})=>{
+  await page.goto(fixture);
+  const board=page.getByTestId("factory-board");
+  await expect(board.locator("canvas")).toHaveCount(1);
+  await page.evaluate(()=>window.boardTest.activateCorridor());
+  await expect(board.getByTestId("corridor-mark-clear-0-1")).toHaveAttribute("aria-label","Protected corridor tile at (0,1)");
+  await expect(board.getByTestId("corridor-mark-blocked-1-1")).toHaveAttribute("aria-label","Blocked corridor tile at (1,1)");
+  await expect(board.getByTestId("corridor-mark-unreachable-2-1")).toHaveAttribute("aria-label","Unreachable service target fixture-service-assembler at (2,1)");
+  await expect(page.getByTestId("corridor-status")).toContainText("Unreachable targets: fixture-service-assembler");
+  await expect(page.getByTestId("corridor-status")).not.toContainText("Missing service targets");
+  await page.evaluate(()=>window.boardTest.removeCorridorTarget());
+  await expect(board.getByTestId("corridor-mark-missing-2-1")).toHaveAttribute("aria-label","Missing service target fixture-service-assembler at (2,1)");
+  await expect(page.getByTestId("corridor-status")).toContainText("Unreachable targets: fixture-service-assembler");
+  await expect(page.getByTestId("corridor-status")).toContainText("Missing service targets: fixture-service-assembler");
+  const bounds=(await board.boundingBox())!;
+  await page.mouse.move(bounds.x+bounds.width*0.5/12,bounds.y+bounds.height*1.5/12);
+  await expect(board.getByTestId("board-placement-preview")).toHaveAttribute("data-valid","false");
+  await expect(board.getByTestId("board-placement-preview")).toHaveAttribute("aria-label",/protected/);
+});
+
+test("belt run traces skipped cells with horizontal tie first and commits the full release segment",async({page})=>{
+  await page.goto(fixture);
+  const board=page.getByTestId("factory-board");
+  await expect(board.locator("canvas")).toHaveCount(1);
+  const bounds=(await board.boundingBox())!;
+  const tile=(x:number,y:number)=>({x:bounds.x+bounds.width*(x+.5)/12,y:bounds.y+bounds.height*(y+.5)/12});
+  await page.evaluate(()=>window.boardTest.setTool("belt_run"));
+  const start=tile(0,0),end=tile(3,2);
+  await page.mouse.move(start.x,start.y);await page.mouse.down();
+  await page.mouse.move(end.x,end.y);await page.mouse.up();
+  expect(await page.evaluate(()=>window.boardTest.actions())).toEqual(["belt:0,0;1,0;2,0;3,0;3,1;3,2:E"]);
+});
+
+test("focused board moves the keyboard cursor, starts away from origin, and commits with Enter",async({page})=>{
+  await page.goto(fixture);
+  const board=page.getByTestId("factory-board");
+  await expect(board.locator("canvas")).toHaveCount(1);
+  await page.evaluate(()=>window.boardTest.setTool("belt_run"));
+  await board.focus();
+  for(let i=0;i<4;i++)await page.keyboard.press("ArrowRight");
+  for(let i=0;i<3;i++)await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(()=>window.boardTest.actions())).toEqual(["belt:4,3;5,3;6,3:E"]);
+});
+
+test("area demolition previews a scaled rectangle and reports the exact bounds on release",async({page})=>{
+  await page.goto(fixture);
+  const board=page.getByTestId("factory-board");
+  await expect(board.locator("canvas")).toHaveCount(1);
+  const bounds=(await board.boundingBox())!;
+  const tile=(x:number,y:number)=>({x:bounds.x+bounds.width*(x+.5)/12,y:bounds.y+bounds.height*(y+.5)/12});
+  await page.evaluate(()=>window.boardTest.setTool("area_demolish"));
+  const start=tile(5,5),end=tile(6,5);
+  await page.mouse.move(start.x,start.y);await page.mouse.down();
+  await page.mouse.move(end.x,end.y);
+  await expect(board.getByTestId("area-demolish-preview")).toBeVisible();
+  await page.mouse.up();
+  expect(await page.evaluate(()=>window.boardTest.actions())).toEqual(["area:5,5:6,5"]);
+});
+
+test("invalid belt preview and Escape cancellation never call the commit callback",async({page})=>{
+  await page.goto(fixture);
+  const board=page.getByTestId("factory-board");
+  await expect(board.locator("canvas")).toHaveCount(1);
+  const bounds=(await board.boundingBox())!;
+  const tile=(x:number,y:number)=>({x:bounds.x+bounds.width*(x+.5)/12,y:bounds.y+bounds.height*(y+.5)/12});
+  await page.evaluate(()=>window.boardTest.setTool("belt_run"));
+  const occupied=tile(8,2),next=tile(9,2);
+  await page.mouse.move(occupied.x,occupied.y);await page.mouse.down();
+  await page.mouse.move(next.x,next.y);
+  await expect(board.getByTestId("belt-run-summary")).toContainText("invalid");
+  await page.keyboard.press("Escape");await page.mouse.up();
+  expect(await page.evaluate(()=>window.boardTest.actions())).toEqual([]);
+});
+
+test("release outside the scaled compact board cancels a belt run",async({page})=>{
+  await page.setViewportSize({width:680,height:700});
+  await page.goto(fixture);
+  const board=page.getByTestId("factory-board");
+  await expect(board.locator("canvas")).toHaveCount(1);
+  const bounds=(await board.boundingBox())!;
+  const start={x:bounds.x+bounds.width/24,y:bounds.y+bounds.height/24};
+  await page.evaluate(()=>window.boardTest.setTool("belt_run"));
+  await page.mouse.move(start.x,start.y);await page.mouse.down();
+  await page.mouse.move(bounds.x+bounds.width+25,bounds.y+bounds.height+25);
+  await page.mouse.up();
+  expect(await page.evaluate(()=>window.boardTest.actions())).toEqual([]);
+});
+
+test("lost pointer capture cancels an active area selection",async({page})=>{
+  await page.goto(fixture);
+  const board=page.getByTestId("factory-board");
+  await expect(board.locator("canvas")).toHaveCount(1);
+  const bounds=(await board.boundingBox())!;
+  const start={x:bounds.x+bounds.width*5.5/12,y:bounds.y+bounds.height*5.5/12};
+  await page.evaluate(()=>window.boardTest.setTool("area_demolish"));
+  await page.mouse.move(start.x,start.y);await page.mouse.down();
+  await board.dispatchEvent("lostpointercapture",{pointerId:1});
+  await page.mouse.up();
+  expect(await page.evaluate(()=>window.boardTest.actions())).toEqual([]);
+});
 
 test("loads the atlas and places persistent cargo and directional overlays from board state",async({page})=>{
   await page.goto(fixture);

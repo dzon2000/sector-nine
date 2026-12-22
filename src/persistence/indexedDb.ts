@@ -2,6 +2,7 @@ import {COAL_DEPOSITS,COPPER_DEPOSITS,SILICON_DEPOSITS,DIAGNOSTIC_HISTORY_TICKS,
 import {assertChapterVSave} from "./chapterFive";
 import {assertChapterIVSave} from "./chapterFour";
 import {assertChapterIIISave} from "./chapterThree";
+import {CORRIDOR_FIXTURES,isCorridorFixtureId,validateCorridor} from "../domain/corridor";
 const DATABASE="sector-nine-v0.1";
 const STORE="snapshots";
 function openDb():Promise<IDBDatabase>{
@@ -68,6 +69,12 @@ function assertCurrentSave(value:unknown):asserts value is GameState{
   for(const e of s.rollingEvents)if(!e||!Number.isSafeInteger(e.tick)||!Number.isSafeInteger(e.revenueCents)||!Number.isSafeInteger(e.costCents))
     throw Error("Corrupt accounting history. Data preserved.");
   const n=s;
+  if(n.serviceCorridorFixtureId!==undefined){
+    if(!isCorridorFixtureId(n.serviceCorridorFixtureId))
+      throw Error("Unsupported corridor fixture. Data preserved.");
+    const result=validateCorridor(n,CORRIDOR_FIXTURES[n.serviceCorridorFixtureId as keyof typeof CORRIDOR_FIXTURES]);
+    if(result.error)throw Error("Invalid corridor save geometry. Data preserved.");
+  }
   {
     const technologyNames=["coal_extraction","mechanical_components","advanced_smelting",
       "resource_surveying","circuit_fabrication","industrial_power"] as const;
@@ -233,10 +240,14 @@ function assertCurrentSave(value:unknown):asserts value is GameState{
     const chapterIVProduction=sample?.chapterIVProduction;
     const chapterVProduction=sample?.chapterVProduction;
     if(!sample||typeof sample!=="object"||Array.isArray(sample)||
-       Object.keys(sample).length!==3+Number(chapterIVProduction!==undefined)+Number(chapterVProduction!==undefined)||!Number.isSafeInteger(sample.tick)||
+       Object.keys(sample).length<3+Number(chapterIVProduction!==undefined)+Number(chapterVProduction!==undefined)||
+       Object.keys(sample).length>4+Number(chapterIVProduction!==undefined)+Number(chapterVProduction!==undefined)||!Number.isSafeInteger(sample.tick)||
        sample.tick<1||sample.tick>n.tick||
        (i>0&&sample.tick!==history.samples[i-1].tick+1)||
        !sample.entities||typeof sample.entities!=="object"||Array.isArray(sample.entities)||
+       (sample.powerDeniedFabricatorIds!==undefined&&(!Array.isArray(sample.powerDeniedFabricatorIds)||sample.powerDeniedFabricatorIds.some((id,index)=>
+         !Number.isSafeInteger(id)||id<1||(index>0&&id<=sample.powerDeniedFabricatorIds![index-1])||
+         !n.entities.some(entity=>entity.id===id&&entity.kind==="circuit_fabricator"))))||
        !sample.terminalSales||typeof sample.terminalSales!=="object"||
        Array.isArray(sample.terminalSales)||Object.keys(sample.terminalSales).length!==ITEMS.length||
        Object.keys(sample.terminalSales).some(key=>!ITEMS.includes(key as Item))||
@@ -259,8 +270,9 @@ function assertCurrentSave(value:unknown):asserts value is GameState{
       throw Error("Invalid Chapter V diagnostic production. Data preserved.");
     for(const [id,entry] of Object.entries(sample.entities)){
       if(!diagnosticEntities.has(id)||!entry||typeof entry!=="object"||Array.isArray(entry)||
-         Object.keys(entry).length!==4||
-         !["working","input_starved","output_blocked","idle"].includes(entry.status)||
+         Object.keys(entry).length<(entry.productiveSample===undefined?4:5)||Object.keys(entry).length>5||
+         (entry.productiveSample!==undefined&&typeof entry.productiveSample!=="boolean")||
+         !["working","input_starved","output_blocked","idle","power_denied"].includes(entry.status)||
          !Number.isSafeInteger(entry.completedUnits)||entry.completedUnits<0||
          !Number.isSafeInteger(entry.conveyorMoves)||entry.conveyorMoves<0||entry.conveyorMoves>1||
          !Number.isSafeInteger(entry.conveyorStalledTicks)||entry.conveyorStalledTicks<0||

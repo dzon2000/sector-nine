@@ -80,11 +80,27 @@ body{overflow:hidden}
 .board {position:relative}
 .board-surface {position:absolute;inset:0;overflow:hidden;container-type:inline-size}
 .board-surface > canvas {position:absolute;inset:0;display:block;width:100% !important;height:100% !important}
+.board-batch-cell,.board-area-preview {position:absolute;z-index:5;pointer-events:none;box-sizing:border-box}
+.board-batch-cell {display:grid;place-items:center;border:2px solid #e4b45d;background:#e4b45d55;color:#fff4d2;font-weight:800;text-shadow:0 1px 3px #000}
+.board-batch-cell.board-batch-invalid {border-color:#ff9177;background:#ff917755}
+.board-area-preview {border:2px dashed #ff9177;background:#ff91772b}
+.board-preview-summary {position:absolute;z-index:6;left:4px;top:4px;max-width:calc(100% - 8px);padding:4px 7px;background:#18212aeb;color:#f2eee2;font:600 11px/1.3 system-ui;pointer-events:none}
+.board-keyboard-cursor {position:absolute;z-index:7;border:2px solid #f2eee2;box-shadow:0 0 0 2px #18212a;pointer-events:none}
+.board-batch-excluded {position:absolute;z-index:6;display:grid;place-items:center;border:1px solid #f2eee2;background:#18212aaa;color:#f2eee2;font:700 10px/1 system-ui;pointer-events:none}
 .deposit-overlay {
   position:absolute;z-index:3;pointer-events:none;
   display:grid;place-items:center;border:1px dashed #ffc26f;border-radius:2px;
   background:#33281e;color:#fff5da;font:bold clamp(6px,1.7cqw,9px)/1 system-ui,sans-serif;
 }
+.corridor-mark {
+  position:absolute;z-index:2;pointer-events:none;display:grid;place-items:start;
+  border:1px dashed #e4b45d;background:repeating-linear-gradient(135deg,#e4b45d33 0 3px,#18212a22 3px 6px);
+  color:#f2eee2;font:bold clamp(8px,2.4cqw,13px)/1 system-ui,sans-serif;
+}
+.corridor-mark-blocked{border-color:#ff9177;background:#ff917744;color:#fff0eb}
+.corridor-mark-unreachable,.corridor-mark-missing{border:2px solid #ff9177;background:#18212add;color:#fff0eb;place-items:center}
+.corridor-status{border:1px solid #536474;padding:6px 10px;margin:6px 0;background:#18212a;color:#f2eee2}
+.corridor-status h3,.corridor-status p{margin:3px 0;font-size:12px;line-height:1.4}
 .placement-preview {
   position:absolute;z-index:4;pointer-events:none;
   display:flex;align-items:end;justify-content:end;padding:2px;
@@ -130,3 +146,23 @@ body{overflow:hidden}
 
 .chapter-playtest-picker label{display:grid;gap:4px;margin-block:10px}
 .chapter-playtest-picker select{font:inherit;color:inherit;background:#25394f;border:1px solid #668496;border-radius:4px;padding:6px;max-width:100%}
+
+/* v0.8 WP3: industrial graphite surfaces and an opt-in, readable diagnostic key. */
+body{background:#121920;color:#f2eee2}
+button{border-color:#52616b;background:#26313a;color:#f2eee2}
+button:hover{background:#35434d}
+button:focus-visible{outline-color:#e4b45d}
+header,.app>footer{background:#1b252d;border-color:#53616a}
+.brand strong,.progress{color:#e4b45d}
+.workspace>aside{background:#202a32;border-color:#46545e}
+.palette button.active{background:#364751;border-color:#e4b45d}
+.center .board{border-color:#53616a;box-shadow:0 10px 38px #0008}
+.diagnostic-toggle{display:flex;align-items:center;gap:7px;align-self:center;margin:0 0 5px;color:#f2eee2;font-size:12px;line-height:1.35}
+.diagnostic-toggle input{width:16px;height:16px;margin:0;accent-color:#e4b45d}
+.diagnostic-toggle:focus-within{outline:2px solid #e4b45d;outline-offset:3px;border-radius:2px}
+.diagnostic-legend{max-width:min(100%,528px);margin:0 0 6px;padding:5px 9px;border:1px solid #53616a;border-radius:3px;
+  background:#18212a;color:#f2eee2;font-size:11px;line-height:1.35;text-align:center}
+@media (min-width:981px){
+  .diagnostic-toggle{margin-bottom:0}
+  .diagnostic-legend{margin-bottom:2px}
+}

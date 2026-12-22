@@ -166,7 +166,7 @@ test("an older chapter tab cannot save or publish its recorder over a replaced p
   await other.getByRole("button",{name:"Reset Chapter Playtest"}).click();
   await other.getByRole("button",{name:"Restore checkpoint"}).click();
   await expect(other.getByTestId("playtest-status")).toHaveCount(0);
-  await page.getByRole("button",{name:/Run/}).click();
+  await page.getByRole("button",{name:"▶ Run"}).click();
   await expect(page.getByRole("alert")).toContainText(/restarted in another tab/i);
   await page.getByRole("button",{name:"Return to Campaign"}).click();
   await expect(page.getByRole("button",{name:"Skip Introduction"})).toBeVisible();
@@ -201,7 +201,7 @@ test("a stale campaign save cannot replace an existing recorded chapter playtest
   await page.getByRole("button",{name:/Local playtest/}).click();
   await page.getByTestId("start-playtest").click();
   await page.getByRole("button",{name:"Return to Campaign"}).click();
-  await expect(page.getByRole("button",{name:/Run/})).toBeVisible();
+  await expect(page.getByRole("button",{name:"▶ Run"})).toBeVisible();
 
   const other=await context.newPage();
   await other.goto("/");

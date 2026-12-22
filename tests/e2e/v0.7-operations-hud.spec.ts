@@ -42,7 +42,7 @@ test("keyboard opens briefing and archive without moving focus or changing the o
     .getByRole("button",{name:"Close archive"}).click();
   await expect(archive).toBeFocused();
   await expect(stage.getByText("OPERATIONS CONSOLE // M1")).toBeVisible();
-  await expect(page.getByRole("button",{name:/Run/})).toBeVisible();
+  await expect(page.getByRole("button",{name:"▶ Run"})).toBeVisible();
 });
 
 test("palette uses atlas art and identifies the selected tool at compact width",async({page})=>{
@@ -86,7 +86,7 @@ test("paid M15 shows live power and selected blockage on desktop and compact",as
   await page.getByRole("button",{name:"Start Chapter Playtest"}).click();
   await expect(page.getByText("Tick 2077 · PAUSED",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Start Chapter IV"}).click();
-  await page.getByRole("button",{name:/Run$/}).click();
+  await page.getByRole("button",{name:"▶ Run"}).click();
   await page.clock.runFor(30_000);
   const hud=page.getByTestId("mission-hud");
   await expect(hud.getByRole("heading",{name:"Ship raw copper"})).toBeVisible();
@@ -97,7 +97,7 @@ test("paid M15 shows live power and selected blockage on desktop and compact",as
   await board.click({position:{x:1.5*bounds.width/12,y:7.5*bounds.height/12}});
   const inspector=page.getByRole("complementary",{name:"Inspector and diagnostics panel"});
   await inspector.getByRole("button",{name:"Rotate clockwise"}).click();
-  await page.getByRole("button",{name:/Run$/}).click();
+  await page.getByRole("button",{name:"▶ Run"}).click();
   await page.clock.runFor(60_000);
   await page.getByRole("button",{name:/Pause$/}).click();
   await expect(page.getByText("Tick 2167 · PAUSED",{exact:true})).toBeVisible();
@@ -123,7 +123,7 @@ test("paid M15 shows live power and selected blockage on desktop and compact",as
   await take("430x860");
 
   await page.getByRole("combobox",{name:"Simulation speed"}).selectOption("2");
-  await page.getByRole("button",{name:/Run$/}).click();
+  await page.getByRole("button",{name:"▶ Run"}).click();
   await page.clock.runFor(1_000);
   await page.getByRole("button",{name:/Pause$/}).click();
   await expect(page.getByText("Tick 2169 · PAUSED",{exact:true})).toBeVisible();
@@ -149,5 +149,5 @@ test("Menu help replay contains keyboard focus and returns it to Menu on Escape"
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(menu).toBeFocused();
-  await expect(page.getByRole("button",{name:/Run$/})).toBeVisible();
+  await expect(page.getByRole("button",{name:"▶ Run"})).toBeVisible();
 });

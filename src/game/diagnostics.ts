@@ -4,6 +4,7 @@ export function recordDiagnostics(
   state:GameState,observations:Readonly<Record<string,DiagnosticEntityTick>>,terminalSales:Readonly<Record<Item,number>>,
   chapterIVProduction?:Readonly<NonNullable<DiagnosticTick["chapterIVProduction"]>>,
   chapterVProduction?:Readonly<NonNullable<DiagnosticTick["chapterVProduction"]>>,
+  powerDeniedFabricatorIds:readonly number[]=[],
 ):void {
   if(!state.diagnostics)state.diagnostics={samples:[]};
   // Sample machine states once per active simulation tick, after material transfers and cycle starts.
@@ -12,7 +13,7 @@ export function recordDiagnostics(
     const sample=observations[String(entity.id)];
     if(sample)entities[String(entity.id)]={...sample};
   }
-  const sample:DiagnosticTick={tick:state.tick,entities,terminalSales:{...terminalSales}};
+  const sample:DiagnosticTick={tick:state.tick,entities,terminalSales:{...terminalSales},powerDeniedFabricatorIds:[...powerDeniedFabricatorIds]};
   if(chapterIVProduction){
     sample.chapterIVProduction={circuit:chapterIVProduction.circuit,gear:chapterIVProduction.gear};
   }
@@ -29,6 +30,11 @@ export interface EntityDiagnosticSummary {
   workingTicks:number;
   inputStarvedTicks:number;
   outputBlockedTicks:number;
+  powerDeniedTicks:number;
+  productiveTicks:number;
+  utilizationSampleCount:number;
+  utilizationWindowTicks:number;
+  utilizationPercent:number|null;
   completedUnits:number;
   completedPer60Ticks:number;
   conveyorMoves:number;
@@ -40,11 +46,15 @@ export function entityDiagnostics(state:GameState,id:number):EntityDiagnosticSum
   if(!entries.length)return null;
   const count=(status:DiagnosticStatus)=>entries.filter(e=>e.status===status).length;
   const completedUnits=entries.reduce((sum,e)=>sum+e.completedUnits,0);
+  const productiveTicks=entries.filter(e=>e.productiveSample===true).length;
+  const utilizationSampleCount=entries.filter(e=>e.productiveSample!==undefined).length;
   return {
     ticks:entries.length,
     workingTicks:count("working"),
     inputStarvedTicks:count("input_starved"),
     outputBlockedTicks:count("output_blocked"),
+    powerDeniedTicks:count("power_denied"),productiveTicks,utilizationSampleCount,utilizationWindowTicks:entries.length,
+    utilizationPercent:utilizationSampleCount?100*productiveTicks/utilizationSampleCount:null,
     completedUnits,
     completedPer60Ticks:completedUnits*60/entries.length,
     conveyorMoves:entries.reduce((sum,e)=>sum+e.conveyorMoves,0),

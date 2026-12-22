@@ -1,5 +1,5 @@
 import {Fragment,useCallback,useEffect,useRef,useState} from "react";
-import {begin,place,remove,reset,setPause,setSplitterMode,turn,face} from "../game/commands";
+import {begin,place,remove,reset,setPause,setSplitterMode,turn,face,previewConveyorRun,placeConveyorRun,previewDemolition,demolishBatch,type GridPoint,type DemolitionPreview} from "../game/commands";
 import {entityDiagnostics,terminalDiagnostics,diagnosticHint} from "../game/diagnostics";
 import {acceptChapterIIIContract,beginChapterIII,chooseChapterIIIRoute} from "../game/chapterThree";
 import {CHAPTER_V_BLOCK_TICKS} from "../domain/chapterFive";
@@ -27,7 +27,9 @@ import {createGame,DEFINITIONS,DEPOSITS,COAL_DEPOSITS,COPPER_DEPOSITS,SILICON_DE
 import {tick} from "../simulation/engine";
 import {loadGame,saveGame,restartGame} from "../persistence/indexedDb";
 import {Board,type Tool} from "../rendering/Board";
+import {CorridorStatusPanel} from "./CorridorStatusPanel";
 import {splitterOutlets} from "../rendering/splitterOutlets";
+import {formatUtilization} from "./diagnosticFormat";
 import {startPlaytest,resumePlaytest,advancePlaytest,annotatePlaytest,recordPlaytestCommand,finishPlaytest,buildPlaytestReport,activePlaytestWallMs,isPlaytestSession,chapterPlaytestRecorderKey,discardChapterPlaytestRecording,type PlaytestSession,type PlaytestCommand,type PlaytestActivity} from "./playtest";
 import {createSimulationClock,type SimulationSpeed} from "./simulationClock";
 const PLAYTEST_KEY="sector-nine-v0.3-local-playtest";
@@ -56,6 +58,10 @@ export default function App(){
   const [game,setGame]=useState<GameState|null>(null);
   const latest=useRef<GameState|null>(null);
   const [tool,setTool]=useState<Tool>("select");
+  const [diagnosticsVisible,setDiagnosticsVisible]=useState(false);
+  const [areaConfirmation,setAreaConfirmation]=useState<{start:GridPoint;end:GridPoint;preview:DemolitionPreview;revision:number}|null>(null);
+  const areaConfirmationRef=useRef<typeof areaConfirmation>(null);
+  areaConfirmationRef.current=areaConfirmation;
   const [direction,setDirection]=useState<Direction>("E");
   const [selected,setSelected]=useState<number|null>(null);
   const [message,setMessage]=useState("Welcome to Sector 9.");
@@ -74,7 +80,7 @@ export default function App(){
   const speedRef=useRef<SimulationSpeed>(1);
   const clockRef=useRef<ReturnType<typeof createSimulationClock>|null>(null);
   const syncClock=(state:GameState)=>{
-    clockRef.current?.update(!resetting.current&&!state.paused&&!state.introOpen&&!document.hidden,speedRef.current);
+    clockRef.current?.update(!resetting.current&&!areaConfirmationRef.current&&!state.paused&&!state.introOpen&&!document.hidden,speedRef.current);
   };
   const [confirmRestart,setConfirmRestart]=useState(false);
   const [saveStatus,setSaveStatus]=useState<"Saving…"|"Saved"|null>(null);
@@ -100,12 +106,12 @@ export default function App(){
       else localStorage.removeItem(recorderKey());
     }catch{setMessage("Local playtest storage unavailable. Export your report before closing the tab.");}
   };
-  const observePlaytest=(next:GameState,command?:PlaytestCommand)=>{
+  const observePlaytest=(next:GameState,command?:PlaytestCommand|PlaytestCommand[])=>{
     const session=playtestRef.current;
     if(!session?.active)return;
     const now=Date.now();
-    let updated=advancePlaytest(session,next,now,speedRef.current,document.hidden);
-    if(command)updated=recordPlaytestCommand(updated,command,now);
+    let updated=advancePlaytest(session,next,now,speedRef.current,document.hidden||!!areaConfirmationRef.current);
+    if(command)for(const item of Array.isArray(command)?command:[command])updated=recordPlaytestCommand(updated,item,now);
     savePlaytest(updated);
   };
   const exportPlaytest=()=>{
@@ -157,7 +163,7 @@ export default function App(){
     if(!ready||!latest.current||error)return;
     const clock=createSimulationClock(()=>{
       const s=latest.current;
-      if(!s||resetting.current||s.paused||s.introOpen||document.hidden)return;
+      if(!s||resetting.current||areaConfirmationRef.current||s.paused||s.introOpen||document.hidden)return;
       const next=tick(s);latest.current=next;setGame(next);observePlaytest(next);
       const contractCompleted=next.chapterIII?.completed.length!==s.chapterIII?.completed.length;
       if(contractCompleted)setMessage("Contract complete. Archive entry unlocked.");
@@ -192,9 +198,40 @@ export default function App(){
     document.addEventListener("visibilitychange",onVisibility);
     return ()=>document.removeEventListener("visibilitychange",onVisibility);
   },[change,queueSave]);
-  const persist=(s:GameState,command?:PlaytestCommand)=>{
+  const persist=(s:GameState,command?:PlaytestCommand|PlaytestCommand[])=>{
     if(resetting.current)return;latest.current=s;setGame(s);syncClock(s);observePlaytest(s,command);
     queueSave(s);
+  };
+  const runBeltBatch=(path:GridPoint[],facing:Direction)=>{
+    const source=latest.current;if(!source||resetting.current||source.introOpen||error||areaConfirmationRef.current)return;
+    const result=placeConveyorRun(source,path,facing);setMessage(result.message);
+    if(!result.ok)return;
+    persist(result.state,path.map(point=>({kind:"place",entityKind:"conveyor",x:point.x,y:point.y} as PlaytestCommand)));
+    setSelected(null);
+  };
+  const requestAreaDemolition=(start:GridPoint,end:GridPoint)=>{
+    const source=latest.current;if(!source||resetting.current||source.introOpen||error||areaConfirmationRef.current)return;
+    const preview=previewDemolition(source,start,end);
+    if(!preview.ids.length){setMessage("No demolishable structures are selected.");return;}
+    const pending={start,end,preview,revision:0};
+    areaConfirmationRef.current=pending;setAreaConfirmation(pending);observePlaytest(source);syncClock(source);
+  };
+  const cancelAreaDemolition=()=>{
+    setAreaConfirmation(null);areaConfirmationRef.current=null;
+    if(latest.current){observePlaytest(latest.current);syncClock(latest.current);}
+  };
+  const confirmAreaDemolition=()=>{
+    const pending=areaConfirmationRef.current,source=latest.current;if(!pending||!source||resetting.current||source.introOpen||error)return;
+    const result=demolishBatch(source,pending.start,pending.end,pending.preview);
+    if(!result.ok&&result.message.includes("changed")){
+      const refreshed=previewDemolition(source,pending.start,pending.end);
+      if(refreshed.ids.length){const next={...pending,preview:refreshed,revision:pending.revision+1};areaConfirmationRef.current=next;setAreaConfirmation(next);setMessage(result.message);return;}
+      setMessage("No demolishable structures remain in the selection.");cancelAreaDemolition();return;
+    }
+    setMessage(result.message);
+    if(result.ok){const commands=pending.preview.items.map(item=>{const entity=source.entities.find(e=>e.id===item.id)!;return {kind:"demolish",entityKind:entity.kind,x:entity.x,y:entity.y} as PlaytestCommand;});
+      setAreaConfirmation(null);areaConfirmationRef.current=null;persist(result.state,commands);syncClock(result.state);setSelected(null);
+    }else cancelAreaDemolition();
   };
   const selectSpeed=(next:SimulationSpeed)=>{
     const current=latest.current;
@@ -206,7 +243,7 @@ export default function App(){
   };
   const selectedEntity=game?.entities.find(e=>e.id===selected);
   const directRotate=(id:number,desired:Direction)=>{
-    const source=latest.current;if(!source||tool==="demolish")return;
+    const source=latest.current;if(!source||tool==="demolish"||tool==="area_demolish"||tool==="belt_run")return;
     const entity=source.entities.find(e=>e.id===id);
     if(!entity)return;
     const result=face(source,id,desired);
@@ -214,7 +251,8 @@ export default function App(){
     else if(result.message!=="Facing unchanged.")setMessage(result.message);
   };
   const rotateChoice=()=>{
-    if(tool!=="select"&&tool!=="demolish")setDirection(d=>rotate(d));
+    if(tool==="belt_run")setDirection(d=>rotate(d));
+    else if(tool!=="select"&&tool!=="demolish"&&tool!=="area_demolish")setDirection(d=>rotate(d));
     else if(selectedEntity){const r=turn(latest.current!,selectedEntity.id);setMessage(r.message);
       if(r.ok)persist(r.state,{kind:"turn",entityKind:selectedEntity.kind,x:selectedEntity.x,y:selectedEntity.y});}
   };
@@ -240,6 +278,7 @@ export default function App(){
     const entity=current.entities.find(e=>e.x===x&&e.y===y);
     if(tool==="select"){setSelected(entity?.id??null);return null;}
     if(tool==="demolish"){if(entity)demolish(entity.id);else setMessage("No object to demolish.");return null;}
+    if(tool==="belt_run"||tool==="area_demolish")return null;
     const result=place(current,tool,x,y,direction);
     setMessage(result.message);
     if(!result.ok)return null;
@@ -394,7 +433,7 @@ export default function App(){
       </button>
     </div>
     <div className="workspace"><aside className={"palette"+(mobilePanel==="construction"?" mobile-open":"")} aria-label="Construction and technology panel"><h2>Construction</h2>
-      <ConstructionTools game={game} tool={tool} onSelect={setTool} onLocked={required=>{
+      <ConstructionTools game={game} tool={tool} onSelect={next=>{if(areaConfirmationRef.current)cancelAreaDemolition();setTool(next);}} onLocked={required=>{
         setMessage(required?`Unlock ${TECHNOLOGIES[required].label} in Technology first.`:"Complete M2 to construct Basic Furnace.");
         setShowTechnology(true);
       }}/>
@@ -424,8 +463,12 @@ export default function App(){
           :"available for an extractor after Resource Surveying."}
       </p>)}
     </section></>}
-    </aside><main className="center"><div className="board-title"><span>SECTOR MAP · 12 × 12</span><span>Tick {game.tick} · {game.paused?"PAUSED":"RUNNING"}</span></div>
-      <Board state={game} tool={tool} direction={direction} selectedId={selected} onTile={tile} onDragRotate={directRotate}/>
+    </aside><main className="center"><div className="board-title"><span>SECTOR MAP · 12 × 12</span><span>Tick {game.tick} · {game.paused||areaConfirmation?"PAUSED":"RUNNING"}</span></div>
+      <label className="diagnostic-toggle"><input type="checkbox" checked={diagnosticsVisible} onChange={event=>setDiagnosticsVisible(event.currentTarget.checked)}/> Factory diagnostics overlay</label>
+      {diagnosticsVisible&&<p className="diagnostic-legend" aria-label="Factory diagnostics legend">P! Power denied · ! Output blocked · I? Missing input · W Working · · Idle</p>}
+      <Board state={game} tool={tool} direction={direction} selectedId={selected} diagnosticsVisible={diagnosticsVisible} onTile={tile} onDragRotate={directRotate}
+        onBeltRun={runBeltBatch} onAreaDemolish={requestAreaDemolition}/>
+      <CorridorStatusPanel state={game}/>
       <div className="board-context">
         <p>Tool · {toolName}{selectedStalled&&<strong className="fault"> · ! Output blocked</strong>}</p>
         {chapterStart.current&&<span>Playtest · {chapterStart.current.origin.chapter}
@@ -446,6 +489,8 @@ export default function App(){
                 <p>Terminal intake: {terminalCounters.totalSales} items across {terminalCounters.ticks} ticks.</p>:
                 <dl>
                   <dt>Processing</dt><dd>{Math.round(100*machineCounters.workingTicks/machineCounters.ticks)}% ({machineCounters.workingTicks} ticks)</dd>
+                  <dt>Utilization</dt><dd>{formatUtilization(machineCounters)}</dd>
+                  <dt>Power denied</dt><dd>{machineCounters.powerDeniedTicks} ticks</dd>
                   <dt>Missing inputs</dt><dd>{Math.round(100*machineCounters.inputStarvedTicks/machineCounters.ticks)}% ({machineCounters.inputStarvedTicks} ticks)</dd>
                   <dt>Blocked output</dt><dd>{Math.round(100*machineCounters.outputBlockedTicks/machineCounters.ticks)}% ({machineCounters.outputBlockedTicks} ticks)</dd>
                   <dt>Completed units</dt><dd>{machineCounters.completedUnits} ({machineCounters.completedPer60Ticks.toFixed(1)}/60 ticks)</dd>
@@ -614,5 +659,12 @@ export default function App(){
       description={<p>Replace this playtest's progress and recording with its original checkpoint?</p>}
       onCancel={()=>setConfirmChapterReset(false)}
       onConfirm={()=>{setConfirmChapterReset(false);void restartChapterPlaytest();}}/>}
+    {areaConfirmation&&<ConfirmationDialog key={areaConfirmation.revision} title="Confirm area demolition" confirmLabel="Demolish selected"
+      description={<><p>{areaConfirmation.preview.ids.length} structures selected. Refund: {money(areaConfirmation.preview.refundCents)}.</p>
+        <p>Buffered and transported items destroyed: {areaConfirmation.preview.items.reduce((sum,item)=>sum+Object.values(item.destroyed).reduce((a,n)=>a+(n??0),0),0)}.</p>
+        {areaConfirmation.preview.excludedTerminalIds.length>0&&<p>Fixed sales terminal excluded: {areaConfirmation.preview.excludedTerminalIds.length}.</p>}
+        <ul>{areaConfirmation.preview.items.map(item=><li key={item.id}>{DEFINITIONS[item.kind].label}: refund {money(item.refundCents)}; destroyed {Object.entries(item.destroyed).filter(([,n])=>n).map(([name,n])=>`${n} ${name.replaceAll("_"," ")}`).join(", ")||"no items"}.</li>)}</ul>
+      </>}
+      onCancel={cancelAreaDemolition} onConfirm={confirmAreaDemolition}/>}
   </div>;
 }
